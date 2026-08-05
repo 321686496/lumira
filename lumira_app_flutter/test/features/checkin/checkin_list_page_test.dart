@@ -93,6 +93,10 @@ void main() {
   testWidgets('列表渲染足迹与总数', (tester) async {
     setViewport(tester);
     await seed(n: 3);
+    // seed 后失效缓存并重新预解析，避免 loading 态无限动画拖垮 pumpAndSettle
+    container.invalidate(checkinsProvider);
+    container.invalidate(checkinTotalCountProvider);
+    await preload();
     await tester.pumpWidget(wrap(const CheckinListPage()));
     await tester.pumpAndSettle();
     expect(find.text('个探店足迹'), findsOneWidget);
