@@ -9,23 +9,25 @@ const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:3000';
 export default async function TemplatesPage() {
   let templates;
   let categories;
+  let usageArr;
+  let builtinArr;
   try {
-    const [tplResp, catResp] = await Promise.all([
+    // 四个请求互不依赖：一次性并行，避免「主数据 → 辅助数据」两段串行往返
+    const [tplResp, catResp, usage, builtin] = await Promise.all([
       api.listTemplates({ pageSize: 200 }),
       api.listCategories(),
+      getUsageStats('template').catch(() => []),
+      getBuiltinTemplates().catch(() => []),
     ]);
     templates = tplResp.data;
     categories = catResp.categories;
+    usageArr = usage;
+    builtinArr = builtin;
   } catch (e) {
     if (e instanceof UnauthenticatedError) redirect('/login');
     return <div className="text-destructive">加载失败：{(e as Error).message}</div>;
   }
 
-  // 使用次数 / 内置模板均为 best-effort，且与主数据并行请求，避免串行堆积首屏耗时
-  const [usageArr, builtinArr] = await Promise.all([
-    getUsageStats('template').catch(() => []),
-    getBuiltinTemplates().catch(() => []),
-  ]);
   const usage = Object.fromEntries(usageArr.map((u) => [u.itemId, u]));
 
   return (
