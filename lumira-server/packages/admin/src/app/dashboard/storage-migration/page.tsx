@@ -9,14 +9,11 @@ import type { MigrationRecordView, MigrationRunningView } from '@/types/admin';
 export const dynamic = 'force-dynamic';
 
 export default async function StorageMigrationPage() {
-  let initialList: MigrationRecordView[] = [];
-  let initialStatus: MigrationRunningView = { running: false };
-  try {
-    initialList = await api.listMigrations();
-    initialStatus = await api.getMigrationStatus();
-  } catch {
-    // 后端不可用等场景：页面仍渲染，操作时再报错
-  }
+  // 两个请求互不依赖：并行发起；后端不可用时页面仍渲染，操作时再报错
+  const [initialList, initialStatus] = await Promise.all([
+    api.listMigrations().catch(() => [] as MigrationRecordView[]),
+    api.getMigrationStatus().catch(() => ({ running: false }) as MigrationRunningView),
+  ]);
 
   return <MigrationClient initialList={initialList} initialStatus={initialStatus} />;
 }

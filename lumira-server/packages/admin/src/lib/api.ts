@@ -58,6 +58,23 @@ const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:3000';
 const AI_ENDPOINT_TIMEOUT_MS = 300_000;
 
 /**
+ * 读接口数据缓存 TTL（秒）。
+ *
+ * 后台所有页面都是动态渲染（读取 admin cookie），若不做数据缓存，每一次导航都要
+ * 「Vercel 函数 → 国内后端」重新往返；跨国网络 RTT 叠加后体感就是「接口很慢」。
+ * 这里给读接口加 20s 数据缓存：同一页面 20s 内重复进入直接命中 Next Data Cache，
+ * 完全不访问后端。写操作所在页面已调用 revalidatePath（Next 会为该路径下的 fetch
+ * 打隐式 tag），因此改完数据后缓存会立即失效，不会看到旧数据。
+ */
+const READ_CACHE_REVALIDATE_SECONDS = 20;
+
+/**
+ * 必须实时的 GET：AI 任务轮询 / 迁移进度，缓存会让进度条卡住 20s，必须直连后端。
+ */
+const REALTIME_GET_RE =
+  /^\/templates\/ai-jobs|^\/templates\/ai-analyze\/tasks\/|^\/templates\/ai-generate-(?:image|silhouette)\/(?:batch\/|tasks\/)|^\/storage\/migrate\/status/;
+
+/**
  * 后端请求统一封装。
  * @param timeoutMs 可选超时（毫秒）：AI 生图 / 剪影等长耗时端点必须传，
  *   避免后端慢（ONNX CPU 推理）或网络中断时 fetch 永久挂起 → 前端按钮卡在"生成中"。
@@ -81,11 +98,16 @@ async function adminFetch<T>(
   };
 
   let res: Response;
+  // 读接口走短 TTL 数据缓存；写接口与实时轮询端点直连后端
+  const method = (init?.method ?? 'GET').toUpperCase();
+  const cacheable = method === 'GET' && !REALTIME_GET_RE.test(path);
   try {
     res = await fetch(`${BACKEND_URL}/api/v1/admin${path}`, {
       ...init,
       headers,
-      cache: 'no-store',
+      ...(cacheable
+        ? { next: { revalidate: READ_CACHE_REVALIDATE_SECONDS } }
+        : { cache: 'no-store' as RequestCache }),
       signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : init?.signal,
     });
   } catch (e) {

@@ -80,52 +80,121 @@ export class AdminService {
     const monthStartTs = Math.floor(monthStart.getTime() / 1000);
     const thirtyDaysAgoTs = todayTs - 30 * 86400;
 
-    const [deviceCount] = await db.select({ value: count() }).from(devices);
-    const [inviteCount] = await db.select({ value: count() }).from(inviteRecords);
-    const [rewardCount] = await db.select({ value: count() }).from(rewardUnlocks);
-    const [redemptionCount] = await db.select({ value: count() }).from(redemptionRecords);
+    // 统计项彼此独立：一次性并行查询，避免 20+ 条串行往返把响应时间线性累加
+    const [
+      deviceRows,
+      inviteRows,
+      rewardRows,
+      redemptionRows,
+      todayNewDevicesRows,
+      todayNewInvitesRows,
+      todayRedeemedRows,
+      codesRows,
+      dauRows,
+      mauRows,
+      newMonthRows,
+      platformRows,
+      profileRows,
+      pointsRows,
+      signInRows,
+      pointEventRows,
+      templateRows,
+      activeTemplateRows,
+      paidTemplateRows,
+      pendingFeedbackRows,
+      successInviteRows,
+      pendingInviteRows,
+      batchRows,
+    ] = await Promise.all([
+      db.select({ value: count() }).from(devices),
+      db.select({ value: count() }).from(inviteRecords),
+      db.select({ value: count() }).from(rewardUnlocks),
+      db.select({ value: count() }).from(redemptionRecords),
+      db.select({ value: count() }).from(devices)
+        .where(sql`${devices.firstSeenAt} >= ${todayTs}`),
+      db.select({ value: count() }).from(inviteRecords)
+        .where(sql`${inviteRecords.activatedAt} >= ${todayTs}`),
+      db.select({ value: count() }).from(redemptionRecords)
+        .where(sql`${redemptionRecords.redeemedAt} >= ${todayTs}`),
+      db.select({
+        generated: sql<number>`COALESCE(SUM(${redemptionCodeBatches.totalGenerated}), 0)`,
+        used: sql<number>`COALESCE(SUM(${redemptionCodeBatches.totalUsed}), 0)`,
+      }).from(redemptionCodeBatches),
+      // 活跃度（DAU / MAU / 本月注册）
+      db.select({ value: count() }).from(devices)
+        .where(sql`${devices.lastSeenAt} >= ${todayTs}`),
+      db.select({ value: count() }).from(devices)
+        .where(sql`${devices.lastSeenAt} >= ${thirtyDaysAgoTs}`),
+      db.select({ value: count() }).from(devices)
+        .where(sql`${devices.firstSeenAt} >= ${monthStartTs}`),
+      // 平台分布
+      db.select({
+        platform: devices.platform,
+        count: sql<number>`COUNT(*)`,
+      }).from(devices)
+        .groupBy(devices.platform)
+        .orderBy(sql`COUNT(*) DESC`),
+      // 用户画像分布（从 user_profiles 聚合）
+      db.select({
+        gender: userProfiles.gender,
+        skillLevel: userProfiles.skillLevel,
+        shootFrequency: userProfiles.shootFrequency,
+      }).from(userProfiles),
+      // 积分健康
+      db.select({
+        earned: sql<number>`COALESCE(SUM(${userPoints.totalEarned}), 0)`,
+        spent: sql<number>`COALESCE(SUM(${userPoints.totalSpent}), 0)`,
+        balance: sql<number>`COALESCE(SUM(${userPoints.balance}), 0)`,
+      }).from(userPoints),
+      db.select({ value: count() }).from(dailySignInRecords)
+        .where(sql`${dailySignInRecords.createdAt} >= ${todayTs}`),
+      db.select({ value: count() }).from(pointEarnEvents)
+        .where(sql`${pointEarnEvents.createdAt} >= ${todayTs}`),
+      // 内容健康度
+      db.select({ value: count() }).from(templates),
+      db.select({ value: count() }).from(templates)
+        .where(eq(templates.isActive, 1)),
+      db.select({ value: count() }).from(templates)
+        .where(sql`${templates.price} > 0`),
+      db.select({ value: count() }).from(feedbacks)
+        .where(eq(feedbacks.status, 'pending')),
+      db.select({ value: count() }).from(inviteRecords)
+        .where(eq(inviteRecords.status, 'success')),
+      db.select({ value: count() }).from(inviteRecords)
+        .where(eq(inviteRecords.status, 'pending')),
+      db.select({ value: count() }).from(redemptionCodeBatches),
+    ]);
 
-    const [todayNewDevicesRow] = await db.select({ value: count() }).from(devices)
-      .where(sql`${devices.firstSeenAt} >= ${todayTs}`);
-    const [todayNewInvitesRow] = await db.select({ value: count() }).from(inviteRecords)
-      .where(sql`${inviteRecords.activatedAt} >= ${todayTs}`);
-    const [todayRedeemedRow] = await db.select({ value: count() }).from(redemptionRecords)
-      .where(sql`${redemptionRecords.redeemedAt} >= ${todayTs}`);
-
-    const [codesRow] = await db.select({
-      generated: sql<number>`COALESCE(SUM(${redemptionCodeBatches.totalGenerated}), 0)`,
-      used: sql<number>`COALESCE(SUM(${redemptionCodeBatches.totalUsed}), 0)`,
-    }).from(redemptionCodeBatches);
+    const [deviceCount] = deviceRows;
+    const [inviteCount] = inviteRows;
+    const [rewardCount] = rewardRows;
+    const [redemptionCount] = redemptionRows;
+    const [todayNewDevicesRow] = todayNewDevicesRows;
+    const [todayNewInvitesRow] = todayNewInvitesRows;
+    const [todayRedeemedRow] = todayRedeemedRows;
+    const [codesRow] = codesRows;
+    const [dauRow] = dauRows;
+    const [mauRow] = mauRows;
+    const [newMonthRow] = newMonthRows;
+    const [pointsRow] = pointsRows;
+    const [signInRow] = signInRows;
+    const [pointEventRow] = pointEventRows;
+    const [templateRow] = templateRows;
+    const [activeTemplateRow] = activeTemplateRows;
+    const [paidTemplateRow] = paidTemplateRows;
+    const [pendingFeedbackRow] = pendingFeedbackRows;
+    const [successInviteRow] = successInviteRows;
+    const [pendingInviteRow] = pendingInviteRows;
+    const [batchRow] = batchRows;
 
     const totalGenerated = codesRow?.generated || 0;
     const totalUsed = codesRow?.used || 0;
 
-    // ===== 活跃度（DAU / MAU / 本月注册）=====
-    const [dauRow] = await db.select({ value: count() }).from(devices)
-      .where(sql`${devices.lastSeenAt} >= ${todayTs}`);
-    const [mauRow] = await db.select({ value: count() }).from(devices)
-      .where(sql`${devices.lastSeenAt} >= ${thirtyDaysAgoTs}`);
-    const [newMonthRow] = await db.select({ value: count() }).from(devices)
-      .where(sql`${devices.firstSeenAt} >= ${monthStartTs}`);
-
-    // ===== 平台分布 =====
-    const platformRows = await db.select({
-      platform: devices.platform,
-      count: sql<number>`COUNT(*)`,
-    }).from(devices)
-      .groupBy(devices.platform)
-      .orderBy(sql`COUNT(*) DESC`);
     const platformBreakdown = platformRows.map((r) => ({
       platform: r.platform || '未知',
       count: r.count || 0,
     }));
 
-    // ===== 用户画像分布（从 user_profiles 聚合）=====
-    const profileRows = await db.select({
-      gender: userProfiles.gender,
-      skillLevel: userProfiles.skillLevel,
-      shootFrequency: userProfiles.shootFrequency,
-    }).from(userProfiles);
     const profileBreakdown: Record<string, Record<string, number>> = {
       gender: {},
       skillLevel: {},
@@ -136,31 +205,6 @@ export class AdminService {
       if (row.skillLevel) profileBreakdown.skillLevel[row.skillLevel] = (profileBreakdown.skillLevel[row.skillLevel] || 0) + 1;
       if (row.shootFrequency) profileBreakdown.shootFrequency[row.shootFrequency] = (profileBreakdown.shootFrequency[row.shootFrequency] || 0) + 1;
     }
-
-    // ===== 积分健康 =====
-    const [pointsRow] = await db.select({
-      earned: sql<number>`COALESCE(SUM(${userPoints.totalEarned}), 0)`,
-      spent: sql<number>`COALESCE(SUM(${userPoints.totalSpent}), 0)`,
-      balance: sql<number>`COALESCE(SUM(${userPoints.balance}), 0)`,
-    }).from(userPoints);
-    const [signInRow] = await db.select({ value: count() }).from(dailySignInRecords)
-      .where(sql`${dailySignInRecords.createdAt} >= ${todayTs}`);
-    const [pointEventRow] = await db.select({ value: count() }).from(pointEarnEvents)
-      .where(sql`${pointEarnEvents.createdAt} >= ${todayTs}`);
-
-    // ===== 内容健康度 =====
-    const [templateRow] = await db.select({ value: count() }).from(templates);
-    const [activeTemplateRow] = await db.select({ value: count() }).from(templates)
-      .where(eq(templates.isActive, 1));
-    const [paidTemplateRow] = await db.select({ value: count() }).from(templates)
-      .where(sql`${templates.price} > 0`);
-    const [pendingFeedbackRow] = await db.select({ value: count() }).from(feedbacks)
-      .where(eq(feedbacks.status, 'pending'));
-    const [successInviteRow] = await db.select({ value: count() }).from(inviteRecords)
-      .where(eq(inviteRecords.status, 'success'));
-    const [pendingInviteRow] = await db.select({ value: count() }).from(inviteRecords)
-      .where(eq(inviteRecords.status, 'pending'));
-    const [batchRow] = await db.select({ value: count() }).from(redemptionCodeBatches);
 
     const inviteTotal = (successInviteRow?.value || 0) + (pendingInviteRow?.value || 0);
     const inviteSuccessRate = inviteTotal > 0
