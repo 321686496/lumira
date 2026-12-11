@@ -144,6 +144,14 @@ jobs:
           else
             COMPOSE_CMD="docker-compose"
           fi
+          # 构建前主动清理一次构建缓存与悬空镜像：
+          # 部署机是 2C/4G 小机器，构建缓存长期累积会同时吃满系统盘和内存
+          # （曾出现 /var/lib/docker 占用 23GB、以及整机假死需重启）。先清后建，
+          # 保证构建期有足够的磁盘与内存余量，避免重试循环里的失败已伤到机器。
+          echo "==> 构建前清理构建缓存与悬空镜像"
+          sudo docker builder prune -f || true
+          sudo docker image prune -f || true
+
           # BuildKit 偶发内部竞态（failed to solve: failed to compute cache key:
           # failed to get state for index N on ... COPY ...），与仓库内容无关，
           # 属已知间歇性 bug；清空构建缓存后重试即可恢复，故最多重试 3 次。
@@ -177,7 +185,32 @@ jobs:
           sudo docker image prune -f
           sudo docker builder prune -f
 
-          echo "==> 部署完成，等待 15 秒后查看日志："
-          sleep 15
+          # 健康检查轮询：不再固定 sleep 15 秒就宣布成功。
+          # 容器带 healthcheck（HTTP 探活 /api/v1/health，interval 30s / start_period 60s），
+          # 这里最多轮询 200 秒；只有 healthy 才算部署成功，否则打印日志并以非 0 退出，
+          # 让 Actions 变红，避免"看着成功其实后端没起来"的长时间静默故障。
+          echo "==> 等待后端容器健康检查通过（最多 200 秒）"
+          BACKEND_CID=$(sudo $COMPOSE_CMD -f docker-compose.prod.yml ps -q lumira-backend)
+          if [ -z "$BACKEND_CID" ]; then
+            echo "::error::未找到 lumira-backend 容器，拉取完整日志："
+            $COMPOSE_CMD -f docker-compose.prod.yml logs --tail=80
+            exit 1
+          fi
+          HEALTHY=0
+          for i in $(seq 1 40); do
+            HEALTH=$(sudo docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$BACKEND_CID" 2>/dev/null || echo "unknown")
+            echo "==> 健康检查第 ${i}/40 次：${HEALTH}"
+            if [ "$HEALTH" = "healthy" ]; then
+              HEALTHY=1
+              break
+            fi
+            sleep 5
+          done
           $COMPOSE_CMD -f docker-compose.prod.yml logs --tail=30
+          if [ "$HEALTHY" -ne 1 ]; then
+            echo "::error::后端容器 200 秒内未进入 healthy 状态，最近日志："
+            $COMPOSE_CMD -f docker-compose.prod.yml logs --tail=80 lumira-backend
+            exit 1
+          fi
+          echo "==> 部署完成，后端容器已 healthy"
           REMOTE_SCRIPT

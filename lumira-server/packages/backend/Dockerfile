@@ -35,6 +35,12 @@ WORKDIR /app
 # 该 ENV 会传递给 base 阶段及由 base 派生的 builder 阶段的所有 pnpm install。
 ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip
 
+# 构建期限制 Node 堆上限：部署机是 2C/4G 小机器，Node 默认按物理内存推算堆大小，
+# docker build 时 tsc/webpack 容易把整机内存吃满，导致「假死」（SSH、nginx 全部无响应，
+# 需重启服务器）。2560MB 足够 shared+backend 编译，同时给 MySQL 等容器留出余量。
+# 注意：该 ENV 只影响 base / builder 阶段；runner 阶段是独立 FROM，不受影响。
+ENV NODE_OPTIONS=--max-old-space-size=2560
+
 # ⚠️ better-sqlite3 仅为 drizzle-orm 的“可选 peer”（后端用 mysql2，运行时不加载），
 # 但必须保留在 allowBuilds 里（否则 pnpm 11 会在 CI 报 ERR_PNPM_IGNORED_BUILDS，
 # 导致 Vercel 后台构建失败），故其 install 脚本 `prebuild-install || node-gyp rebuild`
