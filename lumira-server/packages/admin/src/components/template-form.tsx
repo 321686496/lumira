@@ -2295,7 +2295,7 @@ export default function TemplateForm({
           if (!previewPortalTarget) {
             return (
               <div className="hidden xl:block w-[300px] shrink-0" aria-hidden>
-                <div className="rounded-lg border border-border bg-card p-4">
+                <div className="ui-card p-4">
                   <h3 className="text-sm font-medium text-foreground mb-3">模板预览</h3>
                   <p className="text-sm text-muted-foreground">预览面板加载中…</p>
                 </div>
@@ -2307,7 +2307,7 @@ export default function TemplateForm({
         return (
           <div className="hidden xl:block w-[300px] shrink-0">
             <div className="sticky top-6 space-y-4">
-              <div className="rounded-lg border border-border bg-card p-4">
+              <div className="ui-card p-4">
                 <h3 className="text-sm font-medium text-foreground mb-3">模板预览</h3>
                 {previewContent}
               </div>

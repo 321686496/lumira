@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { MagnifyingGlass } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass';
 import { InvitesTable } from '@/components/invites-table';
 import { Pagination } from '@/components/pagination';
+import { ListError, ListToolbar, ToolbarField } from '@/components/list-toolbar';
 
 export default async function InvitesPage({
   searchParams,
@@ -22,29 +23,27 @@ export default async function InvitesPage({
     data = await api.getInvites({ page, pageSize, deviceId });
   } catch (e) {
     if (e instanceof UnauthenticatedError) redirect('/login');
-    return <div className="text-destructive">加载失败：{(e as Error).message}</div>;
+    return <ListError message={(e as Error).message} />;
   }
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-lg font-semibold">邀请管理</h1>
-        <p className="text-sm text-muted-foreground">
-          查看用户间邀请关系：谁邀请了谁、邀请时间、达成状态与奖励发放情况
-        </p>
-      </div>
-      <form className="flex gap-2 items-end">
-        <div className="flex-1 max-w-xs">
-          <label className="text-sm text-muted-foreground mb-1 block">按邀请人设备 ID 筛选</label>
-          <Input
-            name="deviceId"
-            defaultValue={deviceId}
-            placeholder="输入完整或部分 device_id"
-          />
-        </div>
-        <Button type="submit" size="sm">
-          <MagnifyingGlass size={14} className="mr-1" /> 搜索
-        </Button>
+      <form>
+        <ListToolbar
+          actions={
+            <Button type="submit" size="sm">
+              <MagnifyingGlass size={14} className="mr-1" /> 搜索
+            </Button>
+          }
+        >
+          <ToolbarField label="按邀请人设备 ID 筛选">
+            <Input
+              name="deviceId"
+              defaultValue={deviceId}
+              placeholder="输入完整或部分 device_id"
+            />
+          </ToolbarField>
+        </ListToolbar>
       </form>
 
       <InvitesTable data={data} />

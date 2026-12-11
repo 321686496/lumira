@@ -517,7 +517,7 @@ export function CategoryManager({
           ].map((s) => (
             <div
               key={s.label}
-              className="flex items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5"
+              className="ui-inset flex items-center gap-2 rounded-full px-3.5 py-1.5"
             >
               <span className={cn('h-2 w-2 rounded-full', s.dot)} />
               <span className="text-sm font-semibold tabular-nums leading-none">
@@ -529,7 +529,7 @@ export function CategoryManager({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+      <div className="ui-card overflow-hidden">
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/40 hover:bg-muted/40">

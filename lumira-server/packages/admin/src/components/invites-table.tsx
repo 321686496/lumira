@@ -25,10 +25,10 @@ const DeviceIdCell = ({ value }: { value: string }) => (
 
 export function InvitesTable({ data }: { data: InviteListResponse }) {
   return (
-    <div className="rounded-md border border-border bg-card">
+    <div className="ui-card overflow-hidden">
       <Table>
         <TableHeader>
-          <TableRow className="bg-muted/30 hover:bg-muted/30">
+          <TableRow>
             <TableHead className="w-16">ID</TableHead>
             <TableHead>邀请人</TableHead>
             <TableHead>被邀请人</TableHead>

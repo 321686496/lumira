@@ -21,12 +21,12 @@ export default async function TemplatesPage() {
     return <div className="text-destructive">加载失败：{(e as Error).message}</div>;
   }
 
-  // 使用次数 best-effort 读取（失败返回空，不影响卡片展示）
-  const usageArr = await getUsageStats('template');
+  // 使用次数 / 内置模板均为 best-effort，且与主数据并行请求，避免串行堆积首屏耗时
+  const [usageArr, builtinArr] = await Promise.all([
+    getUsageStats('template').catch(() => []),
+    getBuiltinTemplates().catch(() => []),
+  ]);
   const usage = Object.fromEntries(usageArr.map((u) => [u.itemId, u]));
-
-  // 内置模板（App 同步注册）；best-effort，失败返回空数组
-  const builtinArr = await getBuiltinTemplates();
 
   return (
     <div>

@@ -61,9 +61,8 @@ export default function StorageConfigClient({ initial }: { initial: StorageConfi
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">存储配置</h1>
-        <p className="text-sm text-muted-foreground">
+      <div className="ui-card px-4 py-3">
+        <p className="text-xs leading-relaxed text-subtle">
           在此填写各厂商的对象存储凭证，并选择「当前激活存储」与图片公网 URL。
           保存即生效（无需改服务器 .env，也无需重启）。新上传写入激活存储；图片 URL 由激活存储公网 URL 生成。
         </p>

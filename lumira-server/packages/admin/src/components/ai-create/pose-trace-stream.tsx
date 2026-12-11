@@ -106,7 +106,7 @@ function PoseRow({ index, evs, nowTick }: { index: number; evs: AiBatchImageTrac
       : null;
   const calls = collapseTraceCalls(evs.filter((e) => e.kind === 'llm' || e.kind === 'search'));
   return (
-    <div className="rounded-md border border-border bg-card px-3 py-2">
+    <div className="ui-card px-3 py-2">
       <div className="flex items-center gap-2">
         <span className={cn('h-2 w-2 shrink-0 rounded-full', meta.dot)} />
         <span className="text-sm font-semibold text-foreground">姿势图 #{index + 1}</span>

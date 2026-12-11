@@ -6,10 +6,10 @@ import type { BatchDetail } from '@/types/admin';
 
 export function BatchCodesTable({ codes }: { codes: BatchDetail['codes'] }) {
   return (
-    <div className="rounded-md border border-border bg-card">
+    <div className="ui-card overflow-hidden">
       <Table>
         <TableHeader>
-          <TableRow className="bg-muted/30 hover:bg-muted/30">
+          <TableRow>
             <TableHead className="font-mono">兑换码</TableHead>
             <TableHead className="w-40">使用次数</TableHead>
             <TableHead className="w-32">使用率</TableHead>

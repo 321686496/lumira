@@ -19,6 +19,8 @@ export function Pagination({
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const hasPrev = page > 1;
   const hasNext = page < totalPages;
+  const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = Math.min(page * pageSize, total);
 
   function buildUrl(pageNum: number): string {
     const params = new URLSearchParams();
@@ -31,18 +33,22 @@ export function Pagination({
   }
 
   return (
-    <div className="flex items-center justify-between mt-4">
-      <span className="text-sm text-muted-foreground">
-        共 {total} 条 · 第 {page} / {totalPages} 页
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+      <span className="text-xs text-subtle">
+        共 <span className="font-medium text-foreground">{total}</span> 条
+        {total > 0 ? ` · 当前 ${from}-${to}` : ''} · 第 {page}/{totalPages} 页
       </span>
-      <div className="flex gap-2">
+      <div className="flex items-center gap-2">
         <Button asChild variant="outline" size="sm" disabled={!hasPrev}>
-          <a href={buildUrl(page - 1)}>
+          <a href={buildUrl(Math.max(1, page - 1))}>
             <CaretLeft size={14} className="mr-1" /> 上一页
           </a>
         </Button>
+        <span className="ui-inset rounded-md px-3 py-1.5 text-xs font-medium text-foreground">
+          {page} / {totalPages}
+        </span>
         <Button asChild variant="outline" size="sm" disabled={!hasNext}>
-          <a href={buildUrl(page + 1)}>
+          <a href={buildUrl(Math.min(totalPages, page + 1))}>
             下一页 <CaretRight size={14} className="ml-1" />
           </a>
         </Button>

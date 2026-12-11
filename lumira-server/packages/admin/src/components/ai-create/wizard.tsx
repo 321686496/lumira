@@ -492,7 +492,7 @@ export function AiCreateWizard({
 
   /** 常驻预览面板：识别前占位，识别后由 TemplateForm portal 填充宿主 */
   const previewPanel = (
-    <div className="rounded-lg border border-border bg-card p-4">
+    <div className="ui-card p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h3 className="text-sm font-medium text-foreground">实时预览</h3>
         <button

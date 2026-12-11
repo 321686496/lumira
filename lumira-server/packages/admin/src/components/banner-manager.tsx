@@ -349,7 +349,7 @@ export function BannerManager({
           暂无运营 Banner，点击右上角「新建 Banner」创建
         </div>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-card">
+        <div className="ui-card overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow>

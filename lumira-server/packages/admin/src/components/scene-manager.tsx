@@ -256,7 +256,7 @@ export function SceneManager({
             return (
               <div
                 key={s.id}
-                className="group flex flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-sm transition-shadow hover:shadow-md"
+                className="ui-card ui-card-hover group flex flex-col gap-3 p-4"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-3 min-w-0">
@@ -364,7 +364,7 @@ export function SceneManager({
               return (
                 <div
                   key={b.id}
-                  className="flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm"
+                  className="ui-card flex flex-col overflow-hidden"
                 >
                   <div className="flex h-16 w-full items-center justify-center bg-muted">
                     <span className="rounded-full bg-indigo-500/85 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur">
