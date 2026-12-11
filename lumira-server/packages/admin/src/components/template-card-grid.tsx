@@ -137,14 +137,14 @@ export function TemplateCardGrid({
   return (
     <div className="space-y-5">
       {/* 顶部工具栏：统计 + 搜索 + 新建 */}
-      <div className="flex flex-col gap-3">
+      <div className="ui-card flex flex-col gap-3 p-4">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <Badge variant="secondary">
             <span className="font-medium text-foreground">{stats.total}</span>
             <span className="ml-1.5">全部</span>
           </Badge>
-          <Badge variant="secondary">
-            <span className="font-medium text-foreground">{stats.active}</span>
+          <Badge variant="success">
+            <span className="font-medium">{stats.active}</span>
             <span className="ml-1.5">上架中</span>
           </Badge>
           <Badge variant="secondary">
@@ -153,11 +153,11 @@ export function TemplateCardGrid({
           </Badge>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="relative flex-1 max-w-sm">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative min-w-[220px] flex-1 max-w-sm">
             <MagnifyingGlass
               size={16}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-subtle"
             />
             <Input
               value={query}
@@ -168,12 +168,12 @@ export function TemplateCardGrid({
           </div>
           <Button asChild>
             <Link href="/dashboard/templates/new">
-              <Plus size={16} className="mr-1" /> 新建模板
+              <Plus size={16} weight="bold" /> 新建模板
             </Link>
           </Button>
           <Button asChild variant="outline">
             <Link href="/dashboard/templates/ai-create">
-              <MagicWand size={16} className="mr-1" /> AI 创建
+              <MagicWand size={16} /> AI 创建
             </Link>
           </Button>
         </div>
@@ -184,10 +184,10 @@ export function TemplateCardGrid({
         <button
           type="button"
           onClick={() => setActiveCategory('all')}
-          className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+          className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-all active:scale-95 ${
             activeCategory === 'all'
-              ? 'bg-primary text-primary-foreground'
-              : 'bg-muted text-muted-foreground hover:bg-muted/70'
+              ? 'btn-brand bg-primary text-primary-foreground'
+              : 'ui-inset text-muted-foreground hover:text-foreground'
           }`}
         >
           全部
@@ -197,10 +197,10 @@ export function TemplateCardGrid({
             key={c.key}
             type="button"
             onClick={() => setActiveCategory(c.key)}
-            className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+            className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-all active:scale-95 ${
               activeCategory === c.key
-                ? 'bg-primary text-primary-foreground'
-                : 'bg-muted text-muted-foreground hover:bg-muted/70'
+                ? 'btn-brand bg-primary text-primary-foreground'
+                : 'ui-inset text-muted-foreground hover:text-foreground'
             }`}
           >
             {c.name}
@@ -210,7 +210,7 @@ export function TemplateCardGrid({
 
       {/* 卡片网格 */}
       {filtered.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border bg-card py-16 text-center text-muted-foreground">
+        <div className="ui-card border-dashed py-16 text-center text-sm text-muted-foreground">
           {query || activeCategory !== 'all'
             ? '没有匹配的模板，换个关键词或分类试试'
             : '暂无模板，点击右上角「新建模板」创建'}
@@ -222,22 +222,26 @@ export function TemplateCardGrid({
           const coverFallback = toTemplateThumbFallbackUrl(t.coverUrl, 480);
           const toggling = !!pendingMap[t.id];
           const u = usage[t.id];
+          const detailHref = `/dashboard/templates/${t.id}`;
             return (
               <div
                 key={t.id}
-                className="group flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm transition-shadow hover:shadow-md"
+                className="ui-card ui-card-hover group flex flex-col overflow-hidden"
               >
                 {/* 封面 */}
                 <Link
-                  href={`/dashboard/templates/${t.id}`}
-                  className="relative block aspect-[3/4] w-full overflow-hidden bg-muted"
+                  href={detailHref}
+                  prefetch={false}
+                  onMouseEnter={() => router.prefetch(detailHref)}
+                  className="relative block aspect-[3/4] w-full overflow-hidden"
+                  style={{ background: 'var(--surface-alt)' }}
                 >
                   {cover ? (
                     <ThumbImage
                       src={cover}
                       fallbackSrc={coverFallback}
                       alt={t.name}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.06]"
                     />
                   ) : (
                     <span className="flex h-full w-full items-center justify-center text-xs text-muted-foreground">
@@ -270,12 +274,14 @@ export function TemplateCardGrid({
                 <div className="flex flex-1 flex-col gap-2 p-3">
                   <div className="min-w-0">
                     <Link
-                      href={`/dashboard/templates/${t.id}`}
-                      className="block truncate text-sm font-medium text-foreground hover:text-primary"
+                      href={detailHref}
+                      prefetch={false}
+                      onMouseEnter={() => router.prefetch(detailHref)}
+                      className="block truncate text-sm font-medium text-foreground transition-colors hover:text-primary"
                     >
                       {t.name}
                     </Link>
-                    <p className="truncate text-xs text-muted-foreground">
+                    <p className="truncate text-[11px] text-subtle">
                       {t.id} · 更新于 {formatUnixTime(t.updatedAt)}
                     </p>
                   </div>
@@ -346,7 +352,7 @@ export function TemplateCardGrid({
           </Badge>
         </div>
         {builtinRecords.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border bg-card py-10 text-center text-sm text-muted-foreground">
+          <div className="ui-card border-dashed py-10 text-center text-sm text-muted-foreground">
             暂未获取到内置模板记录，App 同步后展示
           </div>
         ) : (
@@ -356,9 +362,9 @@ export function TemplateCardGrid({
               return (
                 <div
                   key={b.id}
-                  className="flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm"
+                  className="ui-card flex flex-col overflow-hidden"
                 >
-                  <div className="relative aspect-[3/4] w-full bg-muted">
+                  <div className="relative aspect-[3/4] w-full" style={{ background: 'var(--surface-alt)' }}>
                     <span className="flex h-full w-full items-center justify-center text-xs text-muted-foreground">
                       无封面
                     </span>

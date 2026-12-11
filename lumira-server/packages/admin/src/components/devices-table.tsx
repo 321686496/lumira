@@ -43,10 +43,10 @@ export function DevicesTable({
   backendUrl: string;
 }) {
   return (
-    <div className="rounded-md border border-border bg-card">
+    <div className="ui-card overflow-hidden">
       <Table>
         <TableHeader>
-          <TableRow className="bg-muted/30 hover:bg-muted/30">
+          <TableRow>
             <TableHead>设备ID</TableHead>
             <TableHead className="w-10"></TableHead>
             <TableHead>用户名</TableHead>

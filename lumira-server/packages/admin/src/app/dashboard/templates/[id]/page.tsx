@@ -33,18 +33,24 @@ export default async function TemplateDetailPage({
 
   return (
     <div className="space-y-4">
-      <Button asChild variant="ghost" size="sm">
-        <Link href="/dashboard/templates">
-          <ArrowLeft size={14} className="mr-1" /> 返回列表
-        </Link>
-      </Button>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button asChild variant="outline" size="sm" className="rounded-full">
+          <Link href="/dashboard/templates">
+            <ArrowLeft size={14} /> 返回列表
+          </Link>
+        </Button>
+        <div className="min-w-0">
+          <h2 className="truncate text-sm font-semibold text-foreground">{detail.name}</h2>
+          <p className="truncate text-[11px] text-subtle">模板 ID：{detail.id}</p>
+        </div>
+      </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle className="text-left">
-            编辑模板：{detail.name}
-            <span className="ml-2 text-xs text-muted-foreground font-normal">{detail.id}</span>
-          </CardTitle>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-left text-base">模板配置</CardTitle>
+          <p className="text-xs text-subtle">
+            修改封面、姿势参数与适用分类；保存后 App 端将同步生效。
+          </p>
         </CardHeader>
         <CardContent>
           <TemplateForm

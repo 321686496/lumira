@@ -18,27 +18,25 @@ export default function DashboardError({
 
   return (
     <div className="flex min-h-[60vh] items-center justify-center p-6">
-      <div className="w-full max-w-sm space-y-4 text-center">
-        <h2 className="text-lg font-semibold text-foreground">页面加载失败</h2>
-        <p className="text-sm text-muted-foreground">
+      <div className="ui-card w-full max-w-sm space-y-4 p-7 text-center">
+        <h2 className="text-base font-semibold text-foreground">页面加载失败</h2>
+        <p className="text-xs leading-relaxed text-subtle">
           页面渲染时发生异常，可尝试重试；若刚完成发版，刷新页面即可恢复。
         </p>
         {error.digest ? (
-          <p className="text-xs text-muted-foreground/70">
-            错误标识：{error.digest}
-          </p>
+          <p className="text-[11px] text-subtle/80">错误标识：{error.digest}</p>
         ) : null}
         <div className="flex justify-center gap-2">
           <button
             type="button"
             onClick={reset}
-            className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+            className="btn-brand inline-flex h-9 items-center px-4 text-sm font-medium"
           >
             重试
           </button>
           <Link
             href="/dashboard"
-            className="inline-flex h-9 items-center rounded-md border border-input bg-background px-4 text-sm font-medium hover:bg-accent"
+            className="ui-inset inline-flex h-9 items-center px-4 text-sm font-medium text-foreground"
           >
             返回首页
           </Link>

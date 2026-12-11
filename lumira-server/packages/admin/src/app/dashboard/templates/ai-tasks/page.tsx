@@ -8,9 +8,8 @@ export const dynamic = 'force-dynamic';
 export default function AiTasksPage() {
   return (
     <div className="space-y-4">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold">生成任务</h1>
-        <p className="text-sm text-muted-foreground">
+      <div className="ui-card px-4 py-3">
+        <p className="text-xs leading-relaxed text-subtle">
           这里汇总所有 AI 一键生成任务，可查看排队位次与执行进度，并停止、继续或删除任务。
         </p>
       </div>

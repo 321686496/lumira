@@ -13,10 +13,10 @@ const sourceLabels: Record<string, { label: string; variant: 'default' | 'second
 
 export function RewardsTable({ data }: { data: RewardListResponse }) {
   return (
-    <div className="rounded-md border border-border bg-card">
+    <div className="ui-card overflow-hidden">
       <Table>
         <TableHeader>
-          <TableRow className="bg-muted/30 hover:bg-muted/30">
+          <TableRow>
             <TableHead className="w-16">ID</TableHead>
             <TableHead>设备 ID</TableHead>
             <TableHead>阶梯</TableHead>

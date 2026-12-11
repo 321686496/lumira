@@ -14,11 +14,11 @@ export function ChartCard({
   className?: string;
 }) {
   return (
-    <Card className={cn('p-6', className)}>
+    <Card className={cn('p-5 md:p-6', className)}>
       <div className="mb-4">
-        <h3 className="text-base font-medium text-foreground text-left">{title}</h3>
+        <h3 className="text-left text-sm font-semibold text-foreground">{title}</h3>
         {description && (
-          <p className="mt-1 text-sm text-muted-foreground text-left">{description}</p>
+          <p className="mt-1 text-left text-[11px] text-subtle">{description}</p>
         )}
       </div>
       {children}

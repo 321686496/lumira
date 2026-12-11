@@ -273,7 +273,7 @@ export function NotificationManager({ notifications }: { notifications: Notifica
           暂无通知，点击右上角「新建通知」创建
         </div>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-card">
+        <div className="ui-card overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow>

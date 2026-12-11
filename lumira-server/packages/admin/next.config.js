@@ -21,12 +21,10 @@ const nextConfig = {
         source: '/dashboard/:path*',
         headers: [
           {
+            // 仅避免 HTML 被浏览器强缓存；不再下发 Clear-Site-Data，
+            // 否则每次导航都会清空整站 HTTP 缓存，导致 JS/CSS 反复重新下载、页面跳转卡顿数秒。
             key: 'Cache-Control',
-            value: 'private, no-store, must-revalidate',
-          },
-          {
-            key: 'Clear-Site-Data',
-            value: '"cache"',
+            value: 'private, no-cache',
           },
         ],
       },

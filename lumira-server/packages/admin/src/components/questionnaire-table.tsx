@@ -43,10 +43,10 @@ function parseAnswers(json: string): Record<string, unknown> | null {
 
 export function QuestionnaireTable({ data }: { data: QuestionnaireListResponse }) {
   return (
-    <div className="rounded-md border border-border bg-card">
+    <div className="ui-card overflow-hidden">
       <Table>
         <TableHeader>
-          <TableRow className="bg-muted/30 hover:bg-muted/30">
+          <TableRow>
             <TableHead className="w-16">ID</TableHead>
             <TableHead>设备</TableHead>
             <TableHead>别名</TableHead>

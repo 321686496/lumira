@@ -27,10 +27,10 @@ function renderRewardInfo(b: Batch): string {
 
 export function BatchesTable({ batches }: { batches: Batch[] }) {
   return (
-    <div className="rounded-md border border-border bg-card">
+    <div className="ui-card overflow-hidden">
       <Table>
         <TableHeader>
-          <TableRow className="bg-muted/30 hover:bg-muted/30">
+          <TableRow>
             <TableHead className="w-16">ID</TableHead>
             <TableHead>Campaign</TableHead>
             <TableHead>奖励内容</TableHead>
