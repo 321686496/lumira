@@ -89,6 +89,14 @@ jobs:
             exit 1
           fi
 
+          # 与 admin 部署互斥：shared/** 等改动会同时触发两个 workflow，
+          # 同一 compose 项目并发 build/down/up 会互相打架，用文件锁串行化。
+          exec 200>/tmp/lumira-deploy.lock
+          if ! flock -w 3600 200; then
+            echo "::error::等待部署锁超时（60 分钟），可能有其他部署卡住"
+            exit 1
+          fi
+
           echo "==> [1/5] 拉取最新代码"
           cd $DEPLOY_PATH/repo
 

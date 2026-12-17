@@ -7,7 +7,7 @@ Lumira 项目包含三个组件，部署方式各不相同：
 | 组件 | 类型 | 部署方式 |
 |------|------|----------|
 | **Backend**（NestJS） | Docker 容器 | GitHub Actions → SSH → 服务器直接 `docker build` 部署 |
-| **Admin**（Next.js） | Vercel 应用 | Vercel 自动监听 GitHub push 部署 |
+| **Admin**（Next.js） | Vercel 应用 + Docker 容器 | ① Vercel 自动监听 GitHub push 部署（海外）② `admin-deploy.yml` SSH 部署到国内生产服务器，挂 `/admin` 路径（2026-12 新增，解决国内访问 Vercel 不稳定） |
 | **Flutter App** | 移动应用 | 仅 CI 验证，不自动部署（需手动构建发布） |
 
 **后端部署架构（服务器直接构建模式）：**
@@ -295,7 +295,46 @@ Admin 后台通过 Vercel 自动部署，无需手动操作。
 - `lumira-server/packages/admin/**`
 - `lumira-server/packages/shared/**`
 
-GitHub Actions 的 `admin-deploy.yml` 会并行运行构建验证，提前发现问题。
+---
+
+## Admin 国内自托管部署（/admin 路径，2026-12 新增）
+
+Admin 后台同时部署到国内生产服务器（与 Vercel 并存），通过同域名的 `/admin` 路径访问：
+`https://<你的域名>/admin/`。复用后端部署的服务器目录、secrets 与 docker 网络，无需新增 GitHub Secrets。
+
+### 架构
+
+```
+nginx (lumira-net)
+ ├─ /admin/*  → lumira-admin:8888   # Next.js standalone，basePath=/admin 构建
+ └─ /*        → lumira-backend:3000 # API + /uploads 静态资源
+```
+
+- `lumira-admin` 服务已在 `deploy/docker-compose.prod.yml` 中定义，镜像构建文件为
+  `lumira-server/packages/admin/Dockerfile`（standalone 多阶段构建，构建期 `ARG NEXT_PUBLIC_BASE_PATH=/admin`）。
+- 容器不暴露端口，仅 nginx 经 `lumira-net` 访问；服务端 fetch 后端走内网 `http://lumira-backend:3000`。
+- 图片资源用同源相对路径 `/uploads/...`，由 nginx 直接路由到后端，无需 admin 中转。
+
+### 首次部署步骤
+
+1. 完成后端服务器初始化（见上文），确保 `lumira-backend` 已 healthy。
+2. 更新 nginx 配置：把仓库最新的 `deploy/nginx-lumira.conf.example` 同步到 nginx（新增了
+   `lumira_admin_upstream` 与 `location /admin/` 两段），`nginx -t && nginx -s reload`。
+   > 若 nginx 用 conf.d 独立维护而非示例文件，手动加入这两段即可。
+3. 触发部署：push 改动 `lumira-server/packages/admin/**`，或在 Actions 页面手动 Run workflow
+   `Admin Deploy`。也可在服务器手动执行：
+   ```bash
+   cd /opt/lumira/backend
+   docker compose -f docker-compose.prod.yml --env-file .env build lumira-admin
+   docker compose -f docker-compose.prod.yml --env-file .env up -d lumira-admin
+   ```
+4. 验证：浏览器访问 `https://<域名>/admin/`，应跳转到 `/admin/login`，输入 `ADMIN_TOKEN` 登录。
+
+### 注意事项
+
+- **basePath 是构建期内联的**：改 `/admin` 路径必须同时改 Dockerfile/compose 的 ARG、nginx location，并重新构建镜像。
+- `admin-deploy.yml` 与 `backend-deploy.yml` 通过服务器 `/tmp/lumira-deploy.lock` 文件锁互斥，避免 `shared/**` 改动同时触发两个部署时并发操作同一 compose 项目。
+- Vercel 部署完全不受影响（不设 `NEXT_PUBLIC_BASE_PATH`，仍挂根路径）。
 
 ---
 
@@ -305,7 +344,7 @@ GitHub Actions 的 `admin-deploy.yml` 会并行运行构建验证，提前发现
 |----------|----------|------|
 | `backend-ci.yml` | Push/PR 到 master（`lumira-server/**`） | Lint、类型检查、单元测试 |
 | `backend-deploy.yml` | Push 到 master（`backend/**` 或 `shared/**`） | SSH 登录服务器执行 git pull + docker build + compose up |
-| `admin-deploy.yml` | Push 到 master（`admin/**` 或 `shared/**`） | 构建验证（实际部署由 Vercel 处理） |
+| `admin-deploy.yml` | Push 到 master（`admin/**` 或 `shared/**` 等） | SSH 登录服务器构建并部署 `lumira-admin` 容器（国内 /admin 站点，与后端部署文件锁互斥） |
 | `flutter-ci.yml` | Push/PR 到 master（`lumira_app_flutter/**`） | Flutter analyze + test |
 
 ---

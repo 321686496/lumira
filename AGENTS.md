@@ -49,7 +49,7 @@
 | 组件      | 技术               | 部署方式                                                                         |
 | ------- | ---------------- | ---------------------------------------------------------------------------- |
 | 后端      | NestJS Docker 容器 | GitHub Actions（`backend-deploy.yml`）→ SSH → 服务器直接 `docker build`             |
-| 后台      | Next.js          | **Vercel 自动监听 GitHub push**（Root Directory = `lumira-server/packages/admin`） |
+| 后台      | Next.js          | **双部署**：① Vercel 自动监听 GitHub push（海外）② `admin-deploy.yml` SSH 部署国内服务器，挂 `/admin` 路径（解决国内访问 Vercel 不稳定） |
 | Flutter | 移动端              | 仅 CI 验证（`flutter-ci.yml`），不自动部署，需手动构建发布                                      |
 
 ### 部署/CI 相关文件清单
@@ -58,12 +58,13 @@
 | --------------------------------------------- | -------------------------------------------------------- |
 | `.github/workflows/backend-deploy.yml`        | 后端 SSH 部署（push master 且改动 backend/shared/deploy 相关路径时触发） |
 | `.github/workflows/backend-ci.yml`            | 后端 CI：typecheck + e2e 测试                                 |
-| `.github/workflows/admin-deploy.yml`          | 后台构建验证（实际部署走 Vercel）                                     |
+| `.github/workflows/admin-deploy.yml`          | 后台 SSH 部署国内自托管站点（与后端部署经 `/tmp/lumira-deploy.lock` 互斥）  |
 | `.github/workflows/flutter-ci.yml`            | Flutter analyze + test（锁定 Flutter 3.7.12）                |
 | `.github/DEPLOY.md`                           | 完整部署指南（服务器初始化 / Vercel 连接 / 常见问题）                        |
 | `deploy/docker-compose.prod.yml`              | 后端生产 compose 配置（部署时由 CI 同步到服务器）                          |
 | `lumira-server/packages/backend/Dockerfile`   | 后端多阶段构建镜像（base → builder → runner）                       |
 | `lumira-server/packages/admin/vercel.json`    | Vercel 构建/安装命令                                           |
+| `lumira-server/packages/admin/Dockerfile`     | 后台 standalone 多阶段构建镜像（国内 /admin 自托管用）                    |
 | `lumira-server/packages/admin/next.config.js` | `/uploads/*` rewrite 代理（解决 Mixed Content）                |
 | `lumira-server/packages/backend/.env.example` | 后端环境变量模板                                                 |
 | `deploy/searxng/settings.yml`                 | SearXNG 配置（开启 json 格式 + 国内可访问引擎集），部署时随仓库同步 |
@@ -127,6 +128,7 @@
 | --------------------- | ------------------------------------------------------------------------- |
 | `CRAWL_COOKIE_SECRET` | 网页爬取 cookie 的 AES-256-GCM 密钥（`openssl rand -hex 32`）。未配置时后台保存 cookie 返回 400，纯静态抓取不受影响 |
 | `RENDERER_WS_ENDPOINT` | 由 `deploy/docker-compose.prod.yml` 注入（`ws://lumira-renderer:9222`），无需在服务器 `.env` 手动维护 |
+| `STORAGE_PUBLIC_URL` | 可选，`lumira-admin` 容器图片直连 origin；未配置时后台图片走同源 `/uploads` 由 nginx 代理 |
 
 > ⚠️ 首次部署（或 renderer 镜像有改动）时必须用 `docker compose -f docker-compose.prod.yml --env-file .env up -d --build`，以便构建 `lumira-renderer` 镜像；仅 `up -d` 不会构建新服务。
 
@@ -173,6 +175,17 @@ return `${base}/uploads/${category}/${id}/${filename}`;
 - Vercel 环境变量：`BACKEND_URL`（后端 API 地址，服务端 fetch 用，无需 `NEXT_PUBLIC_` 前缀）
 
 - 触发：push master 改动 `lumira-server/packages/admin/**` 或 `lumira-server/packages/shared/**`
+
+### 后台部署（国内自托管，/admin 路径）
+
+与 Vercel 并存，解决国内访问 Vercel 不稳定问题。详见 `.github/DEPLOY.md`「Admin 国内自托管部署」章节。
+
+- **访问地址**：`https://<主域名>/admin/`（与后端同域，nginx 按路径分流：`/admin/*` → `lumira-admin:8888`，其余 → `lumira-backend:3000`）
+- **实现**：`lumira-server/packages/admin/Dockerfile`（Next standalone 多阶段）+ compose 服务 `lumira-admin`（加入 `lumira-net`，不暴露宿主机端口）
+- **basePath**：构建期 `NEXT_PUBLIC_BASE_PATH=/admin` 内联进产物（含客户端 bundle），改路径必须重新 build 镜像；Vercel 侧不设置该变量，仍挂根路径，互不影响
+- **容器环境变量**：`BACKEND_URL=http://lumira-backend:3000`（内网直连）、`NEXT_PUBLIC_BASE_PATH=/admin`（middleware 运行时需与构建期一致）；`STORAGE_PUBLIC_URL` 可选
+- **CI**：`admin-deploy.yml` SSH 部署（触发路径同 Vercel 监听集 + compose/workflow 自身），仅 `build lumira-admin` + `up -d lumira-admin`，不动其他容器；与 `backend-deploy.yml` 共用 `/tmp/lumira-deploy.lock` 文件锁防并发
+- **nginx**：需同步 `deploy/nginx-lumira.conf.example` 中新增的 `lumira_admin_upstream` 与 `location /admin/` 段并 reload
 
 ### Flutter 端 API 配置
 

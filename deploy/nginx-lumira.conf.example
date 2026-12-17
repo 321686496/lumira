@@ -28,6 +28,14 @@ upstream lumira_backend_upstream {
     keepalive_timeout 60s;
 }
 
+# 上游：Admin 后台容器（Next.js standalone，basePath=/admin，监听 8888）
+# 国内自托管站点：https://<<YOUR_API_DOMAIN>>/admin/
+upstream lumira_admin_upstream {
+    server lumira-admin:8888;
+    keepalive 16;
+    keepalive_timeout 60s;
+}
+
 # 关键：正确区分「升级为 WebSocket」和「普通 HTTP 请求」的 Connection 头。
 # 若对所有请求都写死 "upgrade"，会强制后端每次处理完就关闭连接，
 # 导致上面的 upstream keepalive 完全失效，每张图片都重新建连 + 握手。
@@ -87,6 +95,32 @@ server {
     # === 请求体大小限制 ===
     # 后端目前主要是 JSON API，10MB 足够
     client_max_body_size 10m;
+
+    # === Admin 后台（国内自托管站点，路径 /admin 标识）===
+    # Next.js 以 basePath=/admin 构建，/admin 前缀必须原样透传给容器（不能剥掉）。
+    # 放在 location / 之前，其余路径（/api、/uploads 等）仍走后端。
+    location /admin/ {
+        proxy_pass http://lumira_admin_upstream;
+
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+
+        # Server Actions 提交（模板上传等）可能较慢，给足超时
+        proxy_connect_timeout 10s;
+        proxy_send_timeout    300s;
+        proxy_read_timeout    300s;
+        proxy_buffering off;
+    }
+
+    # /admin 无尾斜杠时补斜杠（Next basePath 根路由会自己再跳 /admin/dashboard）
+    location = /admin {
+        return 301 /admin/;
+    }
 
     # === 反向代理到后端容器 ===
     location / {

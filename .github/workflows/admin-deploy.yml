@@ -1,8 +1,14 @@
-name: Admin Build Verification
+name: Admin Deploy
 
-# 实际部署由 Vercel 自动监听 GitHub push 触发。
-# 此 workflow 仅做 build 验证，确保 monorepo 依赖变更不会破坏 admin 构建。
-# Vercel 控制台配置：Import 项目时设置 Root Directory = lumira-server/packages/admin
+# 后台管理前端（Next.js）国内自托管部署。
+# 与 Vercel 部署并存：Vercel 继续监听 GitHub push 自动部署海外站点，
+# 本 workflow 负责把 admin 以 /admin 路径部署到国内生产服务器（解决国内访问不稳定）。
+#
+# 部署模式与后端一致：服务器直接构建（无镜像仓库依赖）
+# GitHub Actions → SSH 登录服务器 → git pull → docker compose build lumira-admin → up -d
+#
+# 服务器目录结构复用后端部署目录（见 deploy/docker-compose.prod.yml）：
+#   $DEPLOY_PATH/{repo, docker-compose.prod.yml, .env, data}
 
 on:
   push:
@@ -10,8 +16,12 @@ on:
     paths:
       - 'lumira-server/packages/admin/**'
       - 'lumira-server/packages/shared/**'
+      - 'lumira-server/pnpm-lock.yaml'
+      - 'lumira-server/pnpm-workspace.yaml'
+      - 'lumira-server/package.json'
+      - 'deploy/docker-compose.prod.yml'
+      - '.github/workflows/admin-deploy.yml'
   # 手动触发：在 GitHub Actions 页面点击 "Run workflow" 按钮即可
-  # 用于在不依赖 push 的情况下验证 admin 构建（实际部署仍由 Vercel 处理）
   workflow_dispatch:
     inputs:
       reason:
@@ -21,40 +31,141 @@ on:
         type: string
 
 jobs:
-  verify:
-    name: Verify Build
+  deploy:
+    name: SSH Build & Deploy Admin
     runs-on: ubuntu-latest
+    environment: production
 
     steps:
-      - name: Print trigger info
+      - name: Deploy via SSH (native ssh)
+        env:
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/opt/lumira/backend' }}
+          GIT_REMOTE: ${{ secrets.GIT_REMOTE || 'origin' }}
+          GIT_MIRROR_URL: ${{ secrets.GIT_MIRROR_URL || '' }}
+          TRIGGER_REASON: ${{ github.event.inputs.reason || github.event_name }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT || 22 }}
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
         run: |
-          echo "Trigger reason: ${{ github.event.inputs.reason || github.event_name }}"
-          echo "Ref: ${{ github.ref }}"
-          echo "Commit: ${{ github.sha }}"
+          set -euo pipefail
 
-      - name: Checkout
-        uses: actions/checkout@v5
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v3
-        with:
-          version: 9
+          ssh -i ~/.ssh/deploy_key \
+            -p "$SSH_PORT" \
+            -o StrictHostKeyChecking=accept-new \
+            -o ConnectTimeout=30 \
+            -o ServerAliveInterval=60 \
+            -o ServerAliveCountMax=60 \
+            "$SSH_USER@$SSH_HOST" \
+            "export DEPLOY_PATH=\"$DEPLOY_PATH\" GIT_REMOTE=\"$GIT_REMOTE\" GIT_MIRROR_URL=\"$GIT_MIRROR_URL\" TRIGGER_REASON=\"$TRIGGER_REASON\"; bash -s" <<'REMOTE_SCRIPT'
+          set -e
+          echo "==> 触发原因：$TRIGGER_REASON"
 
-      - name: Setup Node
-        uses: actions/setup-node@v5
-        with:
-          node-version: 20
-          cache: pnpm
-          cache-dependency-path: lumira-server/pnpm-lock.yaml
+          if [ ! -d "$DEPLOY_PATH/repo/.git" ]; then
+            echo "::error::部署目录 $DEPLOY_PATH/repo 未初始化（先完成后端部署的服务器初始化，见 .github/DEPLOY.md）"
+            exit 1
+          fi
 
-      - name: Install dependencies
-        working-directory: lumira-server
-        run: pnpm install --frozen-lockfile
+          # 与后端部署互斥：shared/** 改动会同时触发两个 workflow，
+          # 同一 compose 项目并发 build/up 会互相打架，用文件锁串行化。
+          exec 200>/tmp/lumira-deploy.lock
+          if ! flock -w 3600 200; then
+            echo "::error::等待部署锁超时（60 分钟），可能有其他部署卡住"
+            exit 1
+          fi
+          echo "==> [1/4] 拉取最新代码"
+          cd $DEPLOY_PATH/repo
 
-      - name: Build shared
-        working-directory: lumira-server
-        run: pnpm --filter @lumira/shared build
+          DISK_USE=$(df -h / | awk 'NR==2 {print $5}' | tr -d '%')
+          echo "==> 系统盘使用率：${DISK_USE}%"
+          if [ "${DISK_USE:-0}" -gt 80 ]; then
+            echo "::warning::系统盘已用 ${DISK_USE}%（>80%），建议清理 /var/lib/docker"
+          fi
 
-      - name: Build admin
-        working-directory: lumira-server
-        run: pnpm --filter @lumira/admin build
+          sudo chown -R $USER:$USER $DEPLOY_PATH/repo
+          git config --global --add safe.directory $DEPLOY_PATH/repo
+          ssh-keyscan -t rsa,ecdsa,ed25519 gitee.com >> ~/.ssh/known_hosts 2>/dev/null
+
+          if [ -n "$GIT_MIRROR_URL" ]; then
+            echo "==> 检测到 GIT_MIRROR_URL，切换到镜像源：$GIT_MIRROR_URL"
+            git remote set-url $GIT_REMOTE "$GIT_MIRROR_URL"
+          fi
+
+          git config http.version HTTP/1.1
+          for attempt in 1 2 3 4 5; do
+            if git fetch --all; then
+              break
+            fi
+            echo "==> git fetch 失败（第 $attempt 次），5 秒后重试..."
+            sleep 5
+          done
+          git reset --hard $GIT_REMOTE/master
+          echo "当前代码版本："
+          git log --oneline -1
+
+          echo "==> [2/4] 同步部署用 docker-compose 文件并构建 admin 镜像"
+          sudo cp deploy/docker-compose.prod.yml $DEPLOY_PATH/docker-compose.prod.yml
+          cd $DEPLOY_PATH
+          if docker compose version &>/dev/null; then
+            COMPOSE_CMD="docker compose"
+          else
+            COMPOSE_CMD="docker-compose"
+          fi
+
+          # 2C/4G 小机器：构建前清一次缓存，避免磁盘/内存吃满
+          sudo docker builder prune -f || true
+          sudo docker image prune -f || true
+
+          # BuildKit 偶发内部竞态（同后端部署），清缓存后最多重试 3 次
+          BUILD_OK=0
+          for attempt in 1 2 3; do
+            echo "==> docker compose build lumira-admin（第 ${attempt}/3 次尝试）"
+            if sudo $COMPOSE_CMD -f docker-compose.prod.yml --env-file .env build lumira-admin; then
+              BUILD_OK=1
+              break
+            fi
+            echo "==> 构建失败（第 ${attempt} 次），清理 BuildKit 缓存后 10 秒重试..."
+            sudo docker builder prune -f || true
+            sleep 10
+          done
+          if [ "$BUILD_OK" -ne 1 ]; then
+            echo "::error::lumira-admin 镜像连续 3 次构建失败，请检查上方构建日志"
+            exit 1
+          fi
+
+          echo "==> [3/4] 重建 admin 容器（仅本服务，不影响后端/MySQL 等）"
+          # 先单独移除旧容器，规避 up 的容器名竞态
+          sudo $COMPOSE_CMD -f docker-compose.prod.yml --env-file .env rm -fs lumira-admin || true
+          sudo $COMPOSE_CMD -f docker-compose.prod.yml --env-file .env up -d lumira-admin
+          sudo docker image prune -f
+          sudo docker builder prune -f
+
+          echo "==> [4/4] 等待 admin 容器健康检查通过（最多 120 秒）"
+          ADMIN_CID=$(sudo $COMPOSE_CMD -f docker-compose.prod.yml ps -q lumira-admin)
+          if [ -z "$ADMIN_CID" ]; then
+            echo "::error::未找到 lumira-admin 容器，拉取日志："
+            $COMPOSE_CMD -f docker-compose.prod.yml logs --tail=80 lumira-admin
+            exit 1
+          fi
+          HEALTHY=0
+          for i in $(seq 1 24); do
+            HEALTH=$(sudo docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$ADMIN_CID" 2>/dev/null || echo "unknown")
+            echo "==> 健康检查第 ${i}/24 次：${HEALTH}"
+            if [ "$HEALTH" = "healthy" ]; then
+              HEALTHY=1
+              break
+            fi
+            sleep 5
+          done
+          $COMPOSE_CMD -f docker-compose.prod.yml logs --tail=20 lumira-admin
+          if [ "$HEALTHY" -ne 1 ]; then
+            echo "::error::lumira-admin 容器 120 秒内未进入 healthy 状态，最近日志："
+            $COMPOSE_CMD -f docker-compose.prod.yml logs --tail=80 lumira-admin
+            exit 1
+          fi
+          echo "==> 部署完成：https://<域名>/admin/（lumira-admin 容器已 healthy）"
+          REMOTE_SCRIPT

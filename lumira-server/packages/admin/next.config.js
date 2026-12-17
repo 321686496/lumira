@@ -5,8 +5,16 @@ const deploymentId =
   process.env.NEXT_DEPLOYMENT_ID ||
   process.env.VERCEL_GIT_COMMIT_SHA;
 
+// 自托管（生产服务器 docker）部署时通过 NEXT_PUBLIC_BASE_PATH=/admin 挂到
+// 主域名 /admin 路径下；Vercel 部署不设置该变量，保持根路径部署。
+// standalone 输出仅在自托管时启用（Vercel 用它自己的 serverless 产物，
+// 提前开启只会产生构建警告）。
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
+
 const nextConfig = {
   deploymentId,
+  basePath,
+  output: basePath ? 'standalone' : undefined,
   transpilePackages: ['@lumira/shared'],
   experimental: {
     typedRoutes: false,

@@ -27,6 +27,8 @@
 #                               App 专用共享密钥；未配置时 points/iap/verify 返回 503）
 #   RENDERER_WS_ENDPOINT      （由本文件注入，无需在 .env 维护；
 #                              未配置时爬取的渲染降级自动关闭）
+#   STORAGE_PUBLIC_URL        （可空，lumira-admin 图片直连 origin；未配置时
+#                              资源走同源 /uploads 由 nginx 代理到后端）
 
 version: "3.8"
 
@@ -109,6 +111,41 @@ services:
       timeout: 10s
       retries: 3
       start_period: 60s
+
+  # ---- Admin 后台前端（Next.js，自托管国内站点，2026-12）----
+  # 与 Vercel 部署并存：nginx 把 https://<域名>/admin/* 反代到本容器
+  # （basePath=/admin，构建期由 ARG 内联，改路径需重新 build）。
+  # 不暴露端口到宿主机，仅 nginx 经 lumira-net 访问 lumira-admin:8888。
+  lumira-admin:
+    build:
+      context: ./repo/lumira-server
+      dockerfile: packages/admin/Dockerfile
+      args:
+        NEXT_PUBLIC_BASE_PATH: /admin
+    image: lumira-admin:latest
+    restart: always
+    depends_on:
+      lumira-backend:
+        condition: service_healthy
+    environment:
+      - NODE_ENV=production
+      - PORT=8888
+      # middleware 运行时 basePath，需与构建 ARG 一致
+      - NEXT_PUBLIC_BASE_PATH=/admin
+      # 服务端 fetch 后端走容器内网，不经 nginx
+      - BACKEND_URL=http://lumira-backend:3000
+      # 图片直连/兜底 URL 推导用（可选；未设置时资源走同源 /uploads 由 nginx 转发）
+      - BACKEND_PUBLIC_URL=${BACKEND_PUBLIC_URL}
+      - STORAGE_PUBLIC_URL=${STORAGE_PUBLIC_URL}
+    networks:
+      - lumira-net
+    healthcheck:
+      # /admin/login 无需 token 即返回 200（未登录访问其他页会被 307 到 login）
+      test: ["CMD-SHELL", "node -e \"require('http').get('http://localhost:8888/admin/login',(r)=>{process.exit(r.statusCode===200?0:1)}).on('error',()=>process.exit(1))\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
   # ---- Redis 7 缓存服务（2026-08，Redis 缓存 + 集群就绪）----
   # 持久化到宿主机 data/redis；AOF 开启保证重启不丢缓存。
