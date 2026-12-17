@@ -159,3 +159,21 @@ docs/marketing/assets/**/raw-*/
 /上架运营/推流文章相关素材/_douyin_video*/
 # 技能运行时预览图（可由脚本重生成）
 skills/**/*_preview.png
+
+# ===== 2026-12-17 仓库瘦身：以下目录已从历史移除，本地保留不再入库 =====
+# 旧 uni-app 安卓打包工程（项目已废弃，备份见仓库外 photo_post_assets_backup）
+/android_project/
+# 运营/营销素材目录（已备份，非构建依赖）
+/上架运营/
+/online_templates/
+/lumira-promo-video/
+# 第三方 OHOS 插件仓库自带的文档演示 gif
+/lumira_app_flutter/packages/camerawesome_ohos/docs/
+# scripts 目录图片素材（脚本仍入库，图片不入库）
+/scripts/*.png
+/scripts/*.jpg
+/scripts/*.jpeg
+/scripts/*.gif
+/scripts/*.webp
+# 鸿蒙 ohpm 依赖产物目录（同 node_modules，可重新生成）
+**/oh_modules/
