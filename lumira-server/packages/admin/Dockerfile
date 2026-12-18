@@ -15,10 +15,14 @@
 # ---- base：安装全部 workspace 依赖 ----
 FROM node:20-slim AS base
 
+# 与 backend Dockerfile 一致：完整安装 build 依赖（整个 workspace 安装会触发
+# onnxruntime-node / better-sqlite3 / sharp 等原生模块 install 脚本）：
+# - libstdc++6：原生模块运行时依赖
+# - python3 + build-essential：better-sqlite3 在 npmmirror 无 ABI 预编译包时回退 node-gyp 编译
 RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources || true \
     && sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list || true \
     && apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
+    && apt-get install -y --no-install-recommends ca-certificates curl libstdc++6 python3 build-essential \
     && rm -rf /var/lib/apt/lists/*
 
 RUN npm install -g pnpm@9 \
@@ -31,6 +35,13 @@ WORKDIR /app
 
 # next build（webpack/swc）吃内存，限制堆上限避免部署机整机假死
 ENV NODE_OPTIONS=--max-old-space-size=2560
+
+# ⚠️ 与 backend Dockerfile 一致，install 阶段整个 workspace 依赖都会执行 postinstall，
+# 必须跳过 onnxruntime-node 从 github 下载 CUDA 二进制（国内服务器必然超时失败），
+# 否则 pnpm install 失败导致镜像连续构建失败。运行时不需要 CUDA（CPU 推理）。
+ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip
+# better-sqlite3 二进制下载指向 npmmirror，404 后回退 node-gyp 源码编译（base 已装工具链）
+ENV npm_config_better_sqlite3_binary_host_mirror=https://registry.npmmirror.com/-/binary/better-sqlite3
 
 # 先只拷贝各 workspace 清单，利用 Docker 层缓存（依赖不变时跳过 install）
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./

@@ -1,7 +1,7 @@
 // lumira-server/packages/backend/src/modules/ai/ai-job-queue.service.spec.ts
 // 队列调度单测：并发上限 / FIFO 顺序 / queue_pos / 停止 / 重启恢复。
 import { AiJobQueueService } from './ai-job-queue.service';
-import type { AiJobStoreService, AiJobRow } from './ai-job.store';
+import type { AiJobStoreService, AiJobRow, AiJobPatch } from './ai-job.store';
 
 function row(id: string, over: Partial<AiJobRow> = {}): AiJobRow {
   return {
@@ -28,12 +28,17 @@ describe('AiJobQueueService', () => {
     release = [];
     config = { get: jest.fn(async () => ({ configured: true, jobConcurrency: concurrency })) };
     pipeline = {
-      startJob: jest.fn(
-        () => new Promise<void>((resolve) => release.push(resolve)),
+      startJob: jest.fn((_id: string) =>
+        new Promise<void>((resolve) => release.push(resolve)),
       ),
-      requestStop: jest.fn(() => true),
-      hydrate: jest.fn(async () => true),
-      prepareResume: jest.fn(async () => ({ stages: ['analyze'], onlyIndexes: {} })),
+      requestStop: jest.fn((_id: string): boolean => true),
+      hydrate: jest.fn(async (_id: string): Promise<boolean> => true),
+      prepareResume: jest.fn(
+        async (_id: string): Promise<{ stages: string[]; onlyIndexes: Record<string, number[]> } | null> => ({
+          stages: ['analyze'],
+          onlyIndexes: {},
+        }),
+      ),
     };
     const queue = new AiJobQueueService(
       store as never,
@@ -45,10 +50,10 @@ describe('AiJobQueueService', () => {
 
   beforeEach(() => {
     store = {
-      updateJob: jest.fn(async () => undefined),
-      findJob: jest.fn(async (id: string) => row(id)),
-      listQueued: jest.fn(async () => []),
-      setQueuePositions: jest.fn(async () => undefined),
+      updateJob: jest.fn(async (_id: string, _patch: AiJobPatch): Promise<void> => {}),
+      findJob: jest.fn(async (id: string): Promise<AiJobRow | null> => row(id)),
+      listQueued: jest.fn(async (): Promise<AiJobRow[]> => []),
+      setQueuePositions: jest.fn(async (_orderedIds: string[]): Promise<void> => {}),
     };
   });
 
@@ -82,7 +87,9 @@ describe('AiJobQueueService', () => {
     const queue = build(1);
     await queue.enqueue('a');
     pipeline.requestStop.mockReturnValue(false);
-    store.findJob = jest.fn(async () => row('a', { status: 'running' }));
+    store.findJob = jest.fn(
+      async (_id: string): Promise<AiJobRow | null> => row('a', { status: 'running' }),
+    );
     await expect(queue.stop('a')).resolves.toEqual({ stopped: false, status: 'running' });
     expect(store.updateJob).not.toHaveBeenCalledWith('a', expect.objectContaining({ status: 'stopped' }));
   });
@@ -104,9 +111,10 @@ describe('AiJobQueueService', () => {
   });
 
   it('onModuleInit：queued 重新入队，running 置 interrupted', async () => {
-    store.listQueued = jest.fn(async () => [row('q1')]);
-    store.findJob = jest.fn(async (id: string) =>
-      id === 'q1' ? row('q1') : row(id, { status: 'running' }),
+    store.listQueued = jest.fn(async (): Promise<AiJobRow[]> => [row('q1')]);
+    store.findJob = jest.fn(
+      async (id: string): Promise<AiJobRow | null> =>
+        id === 'q1' ? row('q1') : row(id, { status: 'running' }),
     );
     const queue = build(1);
     const markInterrupted = jest.fn(async () => undefined);
