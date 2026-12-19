@@ -43,7 +43,6 @@ jobs:
           GIT_REMOTE: ${{ secrets.GIT_REMOTE || 'origin' }}
           GIT_MIRROR_URL: ${{ secrets.GIT_MIRROR_URL || '' }}
           TRIGGER_REASON: ${{ github.event.inputs.reason || github.event_name }}
-          TARGET_SHA: ${{ github.sha }}
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
           SSH_PORT: ${{ secrets.SSH_PORT || 22 }}
@@ -62,7 +61,7 @@ jobs:
             -o ServerAliveInterval=60 \
             -o ServerAliveCountMax=60 \
             "$SSH_USER@$SSH_HOST" \
-            "export DEPLOY_PATH=\"$DEPLOY_PATH\" GIT_REMOTE=\"$GIT_REMOTE\" GIT_MIRROR_URL=\"$GIT_MIRROR_URL\" TRIGGER_REASON=\"$TRIGGER_REASON\" TARGET_SHA=\"$TARGET_SHA\"; bash -s" <<'REMOTE_SCRIPT'
+            "export DEPLOY_PATH=\"$DEPLOY_PATH\" GIT_REMOTE=\"$GIT_REMOTE\" GIT_MIRROR_URL=\"$GIT_MIRROR_URL\" TRIGGER_REASON=\"$TRIGGER_REASON\"; bash -s" <<'REMOTE_SCRIPT'
           set -e
           echo "==> 触发原因：$TRIGGER_REASON"
 
@@ -104,24 +103,9 @@ jobs:
             echo "==> git fetch 失败（第 $attempt 次），5 秒后重试..."
             sleep 5
           done
-          # 默认远程（gitee）可能因仓库配额超限落后于 GitHub，缺少本次触发提交时回源 GitHub 公共仓库
-          RESET_REF="$GIT_REMOTE/master"
-          GIT_FALLBACK="not-needed"
-          if [ -n "${TARGET_SHA:-}" ] && ! git cat-file -e "${TARGET_SHA}^{commit}" 2>/dev/null; then
-            echo "==> 默认远程缺少目标提交 ${TARGET_SHA:0:8}，尝试从 GitHub 公共仓库回源拉取..."
-            if timeout 240 git fetch --no-tags https://github.com/321686496/lumira.git master 2>/tmp/lumira-gh-fetch.err; then
-              GIT_FALLBACK="ok"
-            else
-              GIT_FALLBACK="fail($(tail -n 1 /tmp/lumira-gh-fetch.err 2>/dev/null | tr -d '\r\n' | cut -c1-160))"
-            fi
-          fi
-          if [ -n "${TARGET_SHA:-}" ] && git cat-file -e "${TARGET_SHA}^{commit}" 2>/dev/null; then
-            RESET_REF="$TARGET_SHA"
-          fi
-          git reset --hard "$RESET_REF"
+          git reset --hard "$GIT_REMOTE/master"
           echo "当前代码版本："
           git log --oneline -1
-          echo "::notice title=deploy-commit::repo=$(git log --oneline -1); target=${TARGET_SHA:0:8}; fallback=[$GIT_FALLBACK]"
 
           echo "==> [2/4] 同步部署用 docker-compose 文件并构建 admin 镜像"
           sudo cp deploy/docker-compose.prod.yml $DEPLOY_PATH/docker-compose.prod.yml
@@ -168,7 +152,6 @@ jobs:
             exit 1
           fi
           echo "==> lumira-admin 容器 IP：$(sudo docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$ADMIN_CID" 2>/dev/null || echo unknown)"
-          echo "::notice title=admin-build::$(sudo docker inspect --format 'created={{.Created}}' "$ADMIN_CID" 2>/dev/null || true); build_id=$(sudo docker exec "$ADMIN_CID" cat /app/packages/admin/.next/BUILD_ID 2>/dev/null || true); mw_from=$(cd $DEPLOY_PATH/repo && grep -c '根路径直接在此跳转' lumira-server/packages/admin/src/middleware.ts 2>/dev/null || echo 0)"
           HEALTHY=0
           for i in $(seq 1 24); do
             HEALTH=$(sudo docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$ADMIN_CID" 2>/dev/null || echo "unknown")
@@ -226,10 +209,8 @@ jobs:
           if [ "$RELOADED" -eq 0 ]; then
             echo "::warning title=Nginx reload::未找到可重载的 nginx（容器或宿主机），若 /admin 502 请手动 nginx -s reload"
           fi
-          echo "::notice title=reload-summary::reloaded=$RELOADED containers=[$NGINX_NAMES] host_nginx=[$HOST_NGINX]"
 
-          # 轻量诊断注解：便于通过 Actions 注解直接定位 502（不输出任何密钥内容）
-          # 合并为单条 notice（换行转 %0A），避免注解数量上限截断关键信息
+          # 修复 /admin 相关 nginx 配置时的注解输出（不输出任何密钥内容）
           emit_notice() {
             local title="$1" msg
             msg=$(printf '%s' "$2" | tr -d '\r')
@@ -237,9 +218,6 @@ jobs:
             msg="${msg//$'\n'/'%0A'}"
             echo "::notice title=$title::$(printf '%s' "$msg" | cut -c1-6000)"
           }
-          echo "==> [诊断] 上游连通性与边缘 nginx /admin 配置"
-          NODE_TEST=$(sudo $COMPOSE_CMD -f docker-compose.prod.yml --env-file .env exec -T lumira-backend node -e "const http=require('http');const q=http.get('http://lumira-admin:8888/admin/login',r=>{console.log('admin-from-backend status='+r.statusCode);r.resume();});q.on('error',e=>console.log('admin-from-backend ERR '+e.message));q.setTimeout(8000,()=>{console.log('admin-from-backend TIMEOUT');q.destroy();});" < /dev/null 2>&1 || true)
-          emit_notice "admin-net-test" "$(printf '%s' "$NODE_TEST" | grep -E 'admin-from-backend' | head -n 3 || true)"
           # 历史边缘 nginx 配置把 /admin/ 代理到 localhost:7002（该容器内并无此服务 → 502），
           # 这里检测到旧上游时自动改为 lumira-admin:8888。配置文件以单文件 bind mount 方式挂载，
           # 必须改宿主机源文件并就地写回（cat > 保留 inode），不能容器内 sed -i（跨挂载点 rename 会失败）。
@@ -276,7 +254,7 @@ jobs:
                   emit_notice "nginx-patch-abort" "$c 配置校验失败已回滚; files=[$OLD_FILES]; mounts=[$MOUNTS]"
                 fi
               else
-                emit_notice "nginx-admin-skip" "$c 未发现 localhost:7002（conf=$HOST_CONF confd=$HOST_CONFD）; mounts=[$MOUNTS]"
+                echo "  - $c 未发现 localhost:7002 旧上游，跳过"
               fi
               # 修复 /admin 重定向循环：Next.js 会把 /admin/ 308 到 /admin，而旧 nginx 配置
               # 又有 location = /admin { return 301 /admin/; }，两者互跳死循环。
@@ -360,9 +338,8 @@ jobs:
                 done
                 if [ "$FIX_OK" -eq 1 ] && sudo docker exec "$c" nginx -t >/dev/null 2>&1; then
                   sudo docker exec "$c" nginx -s reload >/dev/null 2>&1 || true
-                  FIXED_BLOCKS=$(sudo docker exec "$c" sh -c "grep -rn -E 'location([[:space:]]|.*)[=/^~ ]*.*/admin' /etc/nginx/nginx.conf /etc/nginx/conf.d/*.conf 2>/dev/null | head -n 10" || true)
                   HTTP_CHAIN=$(curl -sS -o /dev/null -w '%{http_code} redirects=%{num_redirects} final=%{url_effective}' -L --max-redirs 5 --max-time 15 https://lumira.iwtle.top/admin/ 2>&1 || true)
-                  emit_notice "nginx-redirect-fixed" "$c reloaded; files=[$REDIR_FILES]; http=[$HTTP_CHAIN]; $FIXED_BLOCKS"
+                  emit_notice "nginx-redirect-fixed" "$c reloaded; files=[$REDIR_FILES]; http=[$HTTP_CHAIN]"
                 else
                   for f in $REDIR_FILES; do
                     sudo sh -c 'cat "$1.bak-$2" > "$1"' sh "$f" "$BAK_SUFFIX" >/dev/null 2>&1 || true
@@ -377,41 +354,13 @@ jobs:
               if [ -n "$HOST_CONF" ] && [ -f "$HOST_CONF" ]; then
                 sudo find "$(dirname "$HOST_CONF")" -maxdepth 1 -type f -name "$(basename "$HOST_CONF").bak-*" -delete 2>/dev/null || true
               fi
-              ERR=$(sudo docker logs --tail=40 "$c" 2>&1 | grep -iE '/admin|connect\(\)|upstream' | tail -n 8 || true)
-              emit_notice "nginx-log" "$ERR"
-              BLOCKS=$(sudo docker exec "$c" sh -c "grep -n -B 3 -A 16 'location = /admin' /etc/nginx/nginx.conf /etc/nginx/conf.d/*.conf 2>/dev/null | head -n 120" || true)
-              emit_notice "admin-blocks" "$BLOCKS"
-              # 临时外部诊断：写入 /uploads/_ci_nginx_diag.txt 供排障（部署稳定后移除本段）
-              if [ -z "${DIAG_HOST:-}" ]; then
-                DIAG_HOST="/opt/lumira/backend/data"
-                BACKEND_CID=$(sudo $COMPOSE_CMD -f docker-compose.prod.yml ps -q lumira-backend 2>/dev/null | head -n 1 || true)
-                if [ -n "$BACKEND_CID" ]; then
-                  DIAG_HOST=$(sudo docker inspect --format '{{range .Mounts}}{{if eq .Destination "/app/data"}}{{.Source}}{{end}}{{end}}' "$BACKEND_CID" 2>/dev/null || true)
-                fi
-                DIAG_HOST="${DIAG_HOST:-/opt/lumira/backend/data}"
-                sudo mkdir -p "$DIAG_HOST/uploads"
+              # 清理历史排障遗留的临时诊断文件（幂等）
+              BACKEND_CID=$(sudo $COMPOSE_CMD -f docker-compose.prod.yml ps -q lumira-backend 2>/dev/null | head -n 1 || true)
+              DIAG_HOST="/opt/lumira/backend/data"
+              if [ -n "$BACKEND_CID" ]; then
+                DIAG_HOST=$(sudo docker inspect --format '{{range .Mounts}}{{if eq .Destination "/app/data"}}{{.Source}}{{end}}{{end}}' "$BACKEND_CID" 2>/dev/null || true)
               fi
-              DIAG_FILE="$DIAG_HOST/uploads/_ci_nginx_diag.txt"
-              {
-                echo "=== $(date -Is) container=$c ==="
-                echo "NGINX_NAMES=[$NGINX_NAMES]"
-                echo "MOUNTS=[$MOUNTS]"
-                echo "HOST_CONF=[$HOST_CONF] HOST_CONFD=[$HOST_CONFD]"
-                echo "REDIR_FILES=[$REDIR_FILES] FIX_OK=[${FIX_OK:-}] FIXED_BLOCKS=[${FIXED_BLOCKS:-}]"
-                echo "HTTP_CHAIN=[${HTTP_CHAIN:-}]"
-                echo "GIT_HEAD=[$(cd "$DEPLOY_PATH/repo" && git log --oneline -1 2>/dev/null || true)] TARGET=[${TARGET_SHA:0:8}] FALLBACK=[${GIT_FALLBACK:-}]"
-                echo "MW_NEW=[$(grep -c '根路径直接在此跳转' "$DEPLOY_PATH/repo/lumira-server/packages/admin/src/middleware.ts" 2>/dev/null || echo 0)]"
-                echo "--- active location/return/rewrite/includes ---"
-                sudo docker exec "$c" sh -c "grep -nE 'location|return|rewrite|proxy_pass|include' /etc/nginx/nginx.conf /etc/nginx/conf.d/*.conf 2>/dev/null | grep -iE 'admin|return|rewrite|include' | grep -ivE 'certificate|password|secret|token|authorization' | head -n 150" || true
-                echo "--- host nginx files with admin ---"
-                for dp in "$HOST_CONF" "$HOST_CONFD"; do
-                  [ -e "$dp" ] || continue
-                  sudo grep -rnE 'location|return|rewrite|proxy_pass' "$dp" 2>/dev/null | grep -iE 'admin' | grep -v '\.bak' | grep -ivE 'certificate|password|secret|token|authorization' | head -n 80 || true
-                done
-                echo "--- nginx.conf include lines ---"
-                sudo docker exec "$c" sh -c "grep -nE 'include' /etc/nginx/nginx.conf" 2>/dev/null | head -n 30 || true
-              } | sudo tee -a "$DIAG_FILE" >/dev/null
-              sudo chmod 644 "$DIAG_FILE"
+              sudo rm -f "${DIAG_HOST:-/opt/lumira/backend/data}/uploads/_ci_nginx_diag.txt" 2>/dev/null || true
             fi
           done
 
