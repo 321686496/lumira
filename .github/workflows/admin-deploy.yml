@@ -271,7 +271,7 @@ jobs:
                   for f in $p; do
                     [ -f "$f" ] || continue
                     case "$f" in *.bak*) continue ;; esac
-                    if grep -qE '^[[:space:]]*location[[:space:]]*(=|\^~)?[[:space:]]*/admin([/[:space:]]|\{|$)|^[[:space:]]*return[[:space:]]+301[[:space:]]+[^;]*/admin/' "$f"; then
+                    if grep -qE '^[[:space:]]*location[[:space:]]*(=|\^~)?[[:space:]]*/admin(/|[[:space:]]|\{|$)|^[[:space:]]*return[[:space:]]+301[[:space:]]+[^;]*/admin/' "$f"; then
                       REDIR_FILES="$REDIR_FILES $f"
                     fi
                   done
