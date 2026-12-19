@@ -39,7 +39,14 @@ jobs:
         run: flutter --version
 
       - name: Pub get
-        run: flutter pub get
+        # pub.dev 偶发网络抖动会导致 exit 69，失败后重试避免误报
+        run: |
+          for i in 1 2 3; do
+            flutter pub get && exit 0
+            echo "flutter pub get failed (attempt $i), retrying..."
+            sleep 5
+          done
+          exit 1
 
       - name: Analyze
         # --no-fatal-infos：info 级仅为风格建议（test 文件大量 prefer_const 等），不阻断 CI；warning/error 仍失败
