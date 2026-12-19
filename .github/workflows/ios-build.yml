@@ -675,11 +675,15 @@ jobs:
             STATUS=$?
             echo "===== altool 上传失败输出 ====="
             tail -n 200 "$UPLOAD_LOG" || true
-            # 关键错误行发布为 annotation（无需登录即可通过 Check Runs API 读取）
-            grep -iE 'error|fail|invalid|denied|expired|revoked|unauthorized|forbidden|ITMS|exception' "$UPLOAD_LOG" \
-              | head -n 40 | while IFS= read -r line; do
+            # 关键错误行发布为 annotation（无需登录即可通过 Check Runs API 读取）；过滤 "no error" 等噪音并取末尾
+            grep -iE 'error|fail|invalid|denied|expired|revoked|unauthorized|forbidden|ITMS-|exception' "$UPLOAD_LOG" \
+              | grep -viE 'no error|ErrorChecking|"errors"[[:space:]]*:[[:space:]]*\[[[:space:]]*\]' \
+              | tail -n 8 | while IFS= read -r line; do
                 echo "::error title=TestFlight upload::$line"
               done || true
+            # 若关键字过滤为空，补充最后 5 行非空输出
+            TAIL5=$(grep -v '^[[:space:]]*$' "$UPLOAD_LOG" | tail -n 5)
+            echo "::error title=TestFlight upload tail::$(echo "$TAIL5" | tr '\n' ' ' | cut -c1-4000)"
             exit $STATUS
           fi
 

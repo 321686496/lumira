@@ -52,16 +52,60 @@ jobs:
         # 30s 会误杀；真正的死循环由步骤级 timeout-minutes 拦截，避免 job 跑到 6h 上限。
         run: |
           set -o pipefail
-          flutter test --timeout 120s 2>&1 | tee "$RUNNER_TEMP/flutter_test.log"
+          flutter test -r json --timeout 120s 2>&1 | tee "$RUNNER_TEMP/flutter_test.log"
 
       - name: Publish failed test names
         if: failure()
         shell: bash
-        # 将失败用例名发布为 GitHub annotation（无需登录即可通过 Check Runs API 读取），
-        # 便于匿名环境快速定位失败用例。
+        # 解析 flutter test JSON reporter 输出，把失败用例名与首个错误行发布为 annotation
+        #（无需登录即可通过 Check Runs API 读取）。
         run: |
-          LOG="$RUNNER_TEMP/flutter_test.log"
-          [ -f "$LOG" ] || exit 0
-          grep -E '\[E\]$|Test timed out|TimeoutException|Some tests failed' "$LOG" | head -n 80 | while IFS= read -r line; do
-            echo "::error title=Flutter test failure::$line"
-          done || true
+          python3 <<'PYEOF'
+          import json, os, re, sys
+          path = os.path.join(os.environ.get('RUNNER_TEMP', ''), 'flutter_test.log')
+          if not os.path.isfile(path):
+              sys.exit(0)
+          tests, errors, failed = {}, {}, []
+          with open(path, encoding='utf-8', errors='replace') as f:
+              for raw in f:
+                  raw = raw.strip()
+                  if not raw.startswith('{'):
+                      continue
+                  try:
+                      evt = json.loads(raw)
+                  except Exception:
+                      continue
+                  kind = evt.get('type')
+                  if kind == 'testStart':
+                      test = evt.get('test') or {}
+                      tests[test.get('id')] = test
+                  elif kind == 'error':
+                      tid = evt.get('testID')
+                      msg = (evt.get('error') or '').strip()
+                      if tid is not None and msg:
+                          errors.setdefault(tid, []).append(msg)
+                  elif kind == 'testDone':
+                      tid = evt.get('testID')
+                      if evt.get('hidden'):
+                          continue
+                      if evt.get('result') not in ('success', 'skipped') or evt.get('skipped'):
+                          if evt.get('result') not in ('success', 'skipped'):
+                              failed.append(tid)
+          def clean(s):
+              s = re.sub(r'\x1b\[[0-9;]*[A-Za-z]', '', s)
+              return s.replace('\r', ' ').replace('\n', ' ')
+          entries = []
+          for tid in failed[:80]:
+              name = clean((tests.get(tid) or {}).get('name') or f'test#{tid}')
+              first_err = clean(errors.get(tid, ['(无错误输出)'])[0])[:260]
+              entries.append(f'{name} :: {first_err}')
+          def emit(msg):
+              msg = msg.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              print('::error::' + msg[:65000])
+          if entries:
+              emit('FAILED TESTS (' + str(len(failed)) + '): ' + ' || '.join(entries))
+              for item in entries:
+                  emit(item)
+          else:
+              emit('未从 JSON 报告解析到失败用例（可能编译/加载失败），flutte test 日志末尾: ' + clean(open(path, encoding='utf-8', errors='replace').read()[-2000:]))
+          PYEOF
