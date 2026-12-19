@@ -338,6 +338,35 @@ jobs:
               emit_notice "nginx-log" "$ERR"
               BLOCKS=$(sudo docker exec "$c" sh -c "grep -n -B 3 -A 16 'location = /admin' /etc/nginx/nginx.conf /etc/nginx/conf.d/*.conf 2>/dev/null | head -n 120" || true)
               emit_notice "admin-blocks" "$BLOCKS"
+              # 临时外部诊断：写入 /uploads/_ci_nginx_diag.txt 供排障（部署稳定后移除本段）
+              if [ -z "${DIAG_HOST:-}" ]; then
+                DIAG_HOST="/opt/lumira/backend/data"
+                BACKEND_CID=$(sudo $COMPOSE_CMD -f docker-compose.prod.yml ps -q lumira-backend 2>/dev/null | head -n 1 || true)
+                if [ -n "$BACKEND_CID" ]; then
+                  DIAG_HOST=$(sudo docker inspect --format '{{range .Mounts}}{{if eq .Destination "/app/data"}}{{.Source}}{{end}}{{end}}' "$BACKEND_CID" 2>/dev/null || true)
+                fi
+                DIAG_HOST="${DIAG_HOST:-/opt/lumira/backend/data}"
+                sudo mkdir -p "$DIAG_HOST/uploads"
+              fi
+              DIAG_FILE="$DIAG_HOST/uploads/_ci_nginx_diag.txt"
+              {
+                echo "=== $(date -Is) container=$c ==="
+                echo "NGINX_NAMES=[$NGINX_NAMES]"
+                echo "MOUNTS=[$MOUNTS]"
+                echo "HOST_CONF=[$HOST_CONF] HOST_CONFD=[$HOST_CONFD]"
+                echo "REDIR_FILES=[$REDIR_FILES] FIX_OK=[${FIX_OK:-}] FIXED_BLOCKS=[${FIXED_BLOCKS:-}]"
+                echo "HTTP_CHAIN=[${HTTP_CHAIN:-}]"
+                echo "--- active location/return/rewrite/includes ---"
+                sudo docker exec "$c" sh -c "grep -nE 'location|return|rewrite|proxy_pass|include' /etc/nginx/nginx.conf /etc/nginx/conf.d/*.conf 2>/dev/null | grep -iE 'admin|return|rewrite|include' | grep -ivE 'certificate|password|secret|token|authorization' | head -n 150" || true
+                echo "--- host nginx files with admin ---"
+                for dp in "$HOST_CONF" "$HOST_CONFD"; do
+                  [ -e "$dp" ] || continue
+                  sudo grep -rnE 'location|return|rewrite|proxy_pass' "$dp" 2>/dev/null | grep -iE 'admin' | grep -v '\.bak' | grep -ivE 'certificate|password|secret|token|authorization' | head -n 80 || true
+                done
+                echo "--- nginx.conf include lines ---"
+                sudo docker exec "$c" sh -c "grep -nE 'include' /etc/nginx/nginx.conf" 2>/dev/null | head -n 30 || true
+              } | sudo tee -a "$DIAG_FILE" >/dev/null
+              sudo chmod 644 "$DIAG_FILE"
             fi
           done
 
