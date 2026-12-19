@@ -48,13 +48,14 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
 
-      // Content should be visible.
-      expect(find.text('系统滤镜'), findsOneWidget);
-      // A known system filter label from systemFilterLabel() in filter_recipe.dart.
-      expect(find.text('鲜明'), findsOneWidget);
-      expect(find.text('LUT 预设'), findsOneWidget);
-      // A known LUT label from lutLabel() in filter_recipe.dart.
+      // Content should be visible: unified filter library with header and cards.
+      expect(find.text('滤镜'), findsOneWidget);
+      // '原图' (none) and known LUT labels from lutLabel().
+      expect(find.text('原图'), findsOneWidget);
       expect(find.text('电影感'), findsOneWidget);
+      // Legacy split sections are gone.
+      expect(find.text('系统滤镜'), findsNothing);
+      expect(find.text('LUT 预设'), findsNothing);
     });
 
     testWidgets('tapping a LUT chip updates editableTemplate.postProcess.lut',
@@ -97,7 +98,7 @@ void main() {
       expect(newLut, isNot(equals(initialLut)));
     });
 
-    testWidgets('tapping a system filter chip updates editableTemplate.postProcess.systemFilter',
+    testWidgets('tapping a filter chip propagates to effectivePostProcess',
         (tester) async {
       final container = ProviderContainer();
       addTearDown(container.dispose);
@@ -118,16 +119,18 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
 
-      // Tap the "鲜明" chip (system filter 'vivid').
-      await tester.tap(find.text('鲜明'));
+      // Tap the "电影感" chip (unified filter 'cinematic').
+      await tester.tap(find.text('电影感'));
       await tester.pumpAndSettle();
 
-      final newFilter = container
-          .read(CaptureState.editableTemplateProvider)!
-          .postProcess
-          .systemFilter;
-
-      expect(newFilter, 'vivid');
+      expect(
+        container.read(CaptureState.editableTemplateProvider)!.postProcess.lut,
+        'cinematic',
+      );
+      expect(
+        container.read(CaptureState.effectivePostProcessProvider).lut,
+        'cinematic',
+      );
     });
 
     testWidgets('tapping 原图 after selecting a filter clears systemFilter',
@@ -147,13 +150,20 @@ void main() {
         ),
       );
 
+      // Seed a legacy template that still has systemFilter set.
+      final editable = container.read(CaptureState.editableTemplateProvider)!;
+      container.read(CaptureState.editableTemplateProvider.notifier).state =
+          editable.copyWith(
+        postProcess: editable.postProcess.copyWith(
+          lut: 'cinematic',
+          systemFilter: 'vivid',
+        ),
+      );
+
       container.read(CaptureState.activeToolProvider.notifier).state = 'filter';
       await tester.pump();
       await tester.pumpAndSettle();
 
-      // First select 'vivid'
-      await tester.tap(find.text('鲜明'));
-      await tester.pumpAndSettle();
       expect(
         container.read(CaptureState.editableTemplateProvider)!.postProcess.systemFilter,
         'vivid',
@@ -166,6 +176,10 @@ void main() {
         container.read(CaptureState.editableTemplateProvider)!.postProcess.systemFilter,
         isNull,
         reason: '原图 should clear systemFilter to null',
+      );
+      expect(
+        container.read(CaptureState.editableTemplateProvider)!.postProcess.lut,
+        'none',
       );
     });
 

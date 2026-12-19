@@ -109,15 +109,16 @@ void main() {
   // 分类 1: 基本渲染（无抽屉，工具条/pill 行直接可见）
   // ============================================================
   group('CapturePreviewPage — basic rendering', () {
-    testWidgets('renders nav with title and new action icons', (tester) async {
+    testWidgets('renders nav with title, back and more actions', (tester) async {
       setLargeViewport(tester);
       await openPreview(tester);
       expect(find.widgetWithText(LumiraNav, '照片预览'), findsOneWidget);
       expect(find.byIcon(Icons.arrow_back_ios_new), findsOneWidget);
-      // 顶栏新增：删除、保存到系统相册；保留：分享
-      expect(find.byIcon(Icons.delete_outline), findsOneWidget);
-      expect(find.byIcon(Icons.save_alt), findsOneWidget);
-      expect(find.byIcon(Icons.ios_share_outlined), findsOneWidget);
+      // 删除 / 保存到相册 / 分享已收进右上角「更多」Sheet，顶栏不再直接展示图标
+      expect(find.byIcon(Icons.more_vert), findsOneWidget);
+      expect(find.byIcon(Icons.delete_outline), findsNothing);
+      expect(find.byIcon(Icons.save_alt), findsNothing);
+      expect(find.byIcon(Icons.ios_share_outlined), findsNothing);
     });
 
     testWidgets('renders 5 tool bar items', (tester) async {
@@ -196,14 +197,15 @@ void main() {
         return container.decoration as BoxDecoration;
       }
 
+      final tokens = ThemeTokens.of(ThemeKey.warmWhite);
       await tester.tap(find.text('甜酷'));
       await tester.pumpAndSettle();
-      expect(pillDecorationOf('甜酷').gradient, isA<LinearGradient>());
+      expect(pillDecorationOf('甜酷').color, tokens.brandSubtle);
 
       // 再点一次 = 取消（等同旧「跳过」）
       await tester.tap(find.text('甜酷'));
       await tester.pumpAndSettle();
-      expect(pillDecorationOf('甜酷').gradient, isNull);
+      expect(pillDecorationOf('甜酷').color, tokens.surfaceAlt);
     });
 
     testWidgets('tapping scene pill activates it', (tester) async {
@@ -218,13 +220,14 @@ void main() {
         return container.decoration as BoxDecoration;
       }
 
+      final tokens = ThemeTokens.of(ThemeKey.warmWhite);
       await tester.tap(find.text('咖啡馆'));
       await tester.pumpAndSettle();
-      expect(pillDecorationOf('咖啡馆').gradient, isA<LinearGradient>());
-      expect(pillDecorationOf('不标记').gradient, isNull);
+      expect(pillDecorationOf('咖啡馆').color, tokens.brandSubtle);
+      expect(pillDecorationOf('不标记').color, tokens.surfaceAlt);
     });
 
-    testWidgets('compare button toggles ColorFilter on/off', (tester) async {
+    testWidgets('compare button hold toggles ColorFilter on/off', (tester) async {
       setLargeViewport(tester);
       await openPreview(tester);
 
@@ -234,20 +237,27 @@ void main() {
       expect(colorFilteredBefore.colorFilter,
           isNot(const ColorFilter.mode(Colors.transparent, BlendMode.dst)));
 
-      // 点击对比按钮 → 显示修改前（透明滤镜 = 无后期）
-      await tester.tap(find.byType(ComparePhotoButton));
+      // 按住对比按钮 → 显示修改前（透明滤镜 = 无后期）
+      final gesture = await tester
+          .startGesture(tester.getCenter(find.byType(ComparePhotoButton)));
       await tester.pumpAndSettle();
+      expect(
+          tester.widget<ComparePhotoButton>(find.byType(ComparePhotoButton))
+              .comparing,
+          isTrue);
       final colorFilteredDuring =
           tester.widget<ColorFiltered>(find.byType(ColorFiltered).first);
       expect(colorFilteredDuring.colorFilter,
           const ColorFilter.mode(Colors.transparent, BlendMode.dst),
           reason: '对比模式应显示修改前（无滤镜）');
-      // 对比状态徽标短暂显示
-      expect(find.text('查看修改前'), findsOneWidget);
 
-      // 再点一次 → 恢复修改后
-      await tester.tap(find.byType(ComparePhotoButton));
+      // 松开 → 恢复修改后
+      await gesture.up();
       await tester.pumpAndSettle();
+      expect(
+          tester.widget<ComparePhotoButton>(find.byType(ComparePhotoButton))
+              .comparing,
+          isFalse);
       final colorFilteredAfter =
           tester.widget<ColorFiltered>(find.byType(ColorFiltered).first);
       expect(colorFilteredAfter.colorFilter,
@@ -302,12 +312,13 @@ void main() {
       setLargeViewport(tester);
       await openPreview(tester);
 
-      await tester.tap(find.byIcon(Icons.ios_share_outlined));
+      await tester.tap(find.byIcon(Icons.more_vert));
       await tester.pumpAndSettle();
+      expect(find.text('保存到系统相册'), findsOneWidget);
       expect(find.text('分享到系统'), findsOneWidget);
       expect(find.text('生成对比图'), findsOneWidget);
       expect(find.text('生成 EXIF 海报'), findsOneWidget);
-      expect(find.text('保存到相册'), findsOneWidget);
+      expect(find.text('删除照片'), findsOneWidget);
     });
   });
 

@@ -244,7 +244,7 @@ void main() {
       ));
       await settleOrPump(tester, UIStyle.neumorphic);
 
-      expect(find.byIcon(Icons.arrow_back_ios_new), findsOneWidget);
+      expect(find.byIcon(Icons.chevron_left), findsOneWidget);
     });
   });
 
@@ -318,7 +318,7 @@ void main() {
       expect(find.widgetWithText(LumiraNav, '全部模板'), findsOneWidget);
 
       // 返回 → pop 回二级分类独立页（不再原地切回概览）
-      await tester.tap(find.byIcon(Icons.arrow_back_ios_new));
+      await tester.tap(find.byIcon(Icons.chevron_left));
       await settleOrPump(tester, UIStyle.neumorphic);
       expect(find.text('选择一个子分类继续'), findsOneWidget);
       expect(find.widgetWithText(LumiraNav, '全部模板'), findsNothing);

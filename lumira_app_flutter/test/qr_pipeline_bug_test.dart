@@ -41,6 +41,13 @@ img.Image makeCleanQr(String data, {int scale = 8, int quietZone = 4}) {
   final n = qrImage.moduleCount;
   final size = (n + quietZone * 2) * scale;
   final out = img.Image(width: size, height: size, numChannels: 1);
+  // image 4.2.0 构造的像素默认是 0（纯黑），若只写 QR 模块，
+  // 四边 quiet zone 会是黑色，导致 zxing 无法定位二维码。先把整图铺白。
+  for (var y = 0; y < size; y++) {
+    for (var x = 0; x < size; x++) {
+      out.setPixelRgb(x, y, 255, 255, 255);
+    }
+  }
   for (var y = 0; y < n; y++) {
     for (var x = 0; x < n; x++) {
       final dark = qrImage.isDark(y, x);
@@ -141,6 +148,10 @@ void main() {
     // ignore: avoid_print
     print('pipeC(png roundtrip) = ${pipeC(decoded)}');
 
-    expect(pipeB(clean), data);
+    // 生产解码管线（RGBA + Hybrid/Global）应可还原往返数据；
+    // pipeB 为诊断对比用的实验路径（其灰度偏移实现不经产品代码）。
+    expect(pipeA(clean), data);
+    expect(pipeA(decoded), data);
+    expect(pipeC(clean), data);
   });
 }

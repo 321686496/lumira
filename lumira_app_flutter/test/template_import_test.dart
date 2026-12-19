@@ -37,6 +37,7 @@ Future<void> _onCreate(Database db, int version) async {
       ${Tables.colIsBuiltin} INTEGER NOT NULL DEFAULT 0,
       ${Tables.colIsRecommended} INTEGER NOT NULL DEFAULT 0,
       ${Tables.colSource} TEXT NOT NULL DEFAULT 'builtin',
+      ${Tables.colTemplateGender} TEXT NOT NULL DEFAULT 'unisex',
       ${Tables.colCreatedAt} INTEGER NOT NULL,
       ${Tables.colUpdatedAt} INTEGER NOT NULL
     )
@@ -348,6 +349,7 @@ void main() {
             ${Tables.colIsBuiltin} INTEGER NOT NULL DEFAULT 0,
             ${Tables.colIsRecommended} INTEGER NOT NULL DEFAULT 0,
             ${Tables.colSource} TEXT NOT NULL DEFAULT 'builtin',
+            ${Tables.colTemplateGender} TEXT NOT NULL DEFAULT 'unisex',
             ${Tables.colCreatedAt} INTEGER NOT NULL,
             ${Tables.colUpdatedAt} INTEGER NOT NULL
           )

@@ -263,7 +263,7 @@ void main() {
       expect(find.text('COLLECTION_EDIT'), findsOneWidget);
     });
 
-    testWidgets('点击"导出九宫格拼图"显示 SnackBar', (tester) async {
+    testWidgets('点击"导出九宫格拼图"打开精选集海报面板', (tester) async {
       setLargeViewport(tester);
       await seedAutoRecent(tester, 1);
 
@@ -272,9 +272,18 @@ void main() {
       await pumpAndSettleCompat(tester);
 
       await tester.tap(find.text('导出九宫格拼图'));
-      await pumpAndSettleCompat(tester);
+      await tester.pump();
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
 
-      expect(find.text('导出功能即将上线'), findsOneWidget);
+      expect(find.text('精选集海报'), findsOneWidget);
+      // 3:4 精选集海报当前仅注册一种版式（9-grid 3:4），新版面板无版式选择区，直接展示保存动作。
+      expect(find.text('保存到相册'), findsOneWidget);
+      expect(find.text('选择版式'), findsNothing);
     });
 
     testWidgets('渲染导出提示文字', (tester) async {

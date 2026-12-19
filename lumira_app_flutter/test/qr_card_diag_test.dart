@@ -65,6 +65,10 @@ Future<void> _capture(WidgetTester tester, Widget widget, String name,
 
 void main() {
   testWidgets('渲染各比例下的样式卡 + 完整海报', (tester) async {
+    // 默认 800x600 测试画布会人为压缩 3:4 / 9:16 海报高度触发 RenderFlex overflow；
+    // 诊断截图需要足够大的无约束画布。
+    await tester.binding.setSurfaceSize(const Size(1200, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final record = _makeRecord();
     final qrData = TemplateShareCode.buildShareLink(record, usePptpl: false);
 

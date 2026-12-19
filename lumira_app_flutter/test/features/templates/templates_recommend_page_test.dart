@@ -12,6 +12,7 @@ import 'package:lumira_app_flutter/core/db/database_provider.dart';
 import 'package:lumira_app_flutter/core/db/dao/gallery_dao.dart';
 import 'package:lumira_app_flutter/core/db/dao/scenes_dao.dart';
 import 'package:lumira_app_flutter/core/db/dao/templates_dao.dart';
+import 'package:lumira_app_flutter/core/db/dao/usage_dao.dart';
 import 'package:lumira_app_flutter/core/db/tables.dart';
 import 'package:lumira_app_flutter/features/onboarding/data/questionnaire_dao.dart';
 import 'package:lumira_app_flutter/features/templates/data/owned_templates_repository.dart';
@@ -111,6 +112,8 @@ void main() {
         scenesDaoProvider.overrideWith((ref) async => ScenesDao(db)),
         questionnaireDaoProvider
             .overrideWith((ref) async => QuestionnaireDao(db)),
+        // 不覆盖会落到真实 databaseProvider（磁盘库），并发/残留连接下报 database is locked
+        usageDaoProvider.overrideWith((ref) async => UsageDao(db)),
         ...extraOverrides,
       ],
       child: MaterialApp.router(routerConfig: goRouter),
@@ -138,6 +141,7 @@ void main() {
         scenesDaoProvider.overrideWith((ref) async => ScenesDao(emptyDb)),
         questionnaireDaoProvider
             .overrideWith((ref) async => QuestionnaireDao(emptyDb)),
+        usageDaoProvider.overrideWith((ref) async => UsageDao(emptyDb)),
       ],
       child: const MaterialApp(home: TemplatesRecommendPage()),
     ));
@@ -147,6 +151,13 @@ void main() {
     expect(find.text('猜你喜欢'), findsOneWidget);
     // 冷启动卡片 showMatch=true 渲染 "匹配 0%"
     expect(find.textContaining('匹配'), findsWidgets);
+    // 推荐卡片封面图下载在测试环境失败后会走 400ms/800ms 重试延迟，
+    // 且 Dio 内部连续用零延迟 Timer；交替推进真实 async 与假时钟冲掉全部定时器。
+    for (var i = 0; i < 20; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)));
+      await tester.pump(const Duration(milliseconds: 500));
+    }
     await tester.runAsync(() => emptyDb.close());
   });
 
@@ -301,6 +312,28 @@ Future<void> _onCreate(Database db, int version) async {
       ${Tables.colAnswersJson} TEXT NOT NULL DEFAULT '{}',
       ${Tables.colSubmittedAt} INTEGER,
       ${Tables.colSyncedAt} INTEGER
+    )
+  ''');
+  await db.execute('''
+    CREATE TABLE IF NOT EXISTS ${Tables.usageEvents} (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ${Tables.colClientEventId} TEXT NOT NULL UNIQUE,
+      ${Tables.colItemType} TEXT NOT NULL,
+      ${Tables.colItemId} TEXT NOT NULL,
+      ${Tables.colItemSource} TEXT NOT NULL,
+      ${Tables.colEventType} TEXT NOT NULL,
+      ${Tables.colOccurredAt} INTEGER NOT NULL,
+      ${Tables.colSynced} INTEGER NOT NULL DEFAULT 0
+    )
+  ''');
+  await db.execute('''
+    CREATE TABLE IF NOT EXISTS ${Tables.usageStats} (
+      ${Tables.colItemType} TEXT NOT NULL,
+      ${Tables.colItemId} TEXT NOT NULL,
+      ${Tables.colEventType} TEXT NOT NULL,
+      ${Tables.colCount} INTEGER NOT NULL DEFAULT 0,
+      ${Tables.colUpdatedAt} INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (${Tables.colItemType}, ${Tables.colItemId}, ${Tables.colEventType})
     )
   ''');
 }

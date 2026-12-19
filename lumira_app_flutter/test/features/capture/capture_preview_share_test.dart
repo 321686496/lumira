@@ -28,19 +28,20 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    // 验证分享按钮存在
-    final shareIcon = find.byIcon(Icons.ios_share_outlined);
-    expect(shareIcon, findsOneWidget);
+    // 验证「更多」入口存在
+    final moreIcon = find.byIcon(Icons.more_vert);
+    expect(moreIcon, findsOneWidget);
 
-    // 点击分享按钮
-    await tester.tap(shareIcon);
+    // 点击「更多」打开操作 Sheet
+    await tester.tap(moreIcon);
     await tester.pumpAndSettle();
 
     // 验证底部 Sheet 出现三个选项
     // 分享 sheet 使用 LumiraCheckboxListTile（非原生 ListTile）
-    expect(find.text('保存到相册'), findsWidgets);
+    expect(find.text('保存到系统相册'), findsWidgets);
     expect(find.text('分享到系统'), findsOneWidget);
     expect(find.text('生成 EXIF 海报'), findsOneWidget);
     expect(find.text('生成对比图'), findsOneWidget);
+    expect(find.text('删除照片'), findsOneWidget);
   });
 }

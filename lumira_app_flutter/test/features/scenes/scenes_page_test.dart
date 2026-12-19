@@ -63,6 +63,22 @@ void main() {
     seedContainer = ProviderContainer();
     sharedDb = await seedContainer!.read(databaseProvider.future);
     await BuiltinDataSeeder.seedAll(sharedDb);
+    // 种子相册照片：cafe-window 8 张、forest-bamboo 2 张，用于验证分类场景卡片上的照片数 badge。
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (var i = 0; i < 8; i++) {
+      await sharedDb.insert(Tables.galleryItems, {
+        Tables.colId: 'seed_cafe_$i',
+        Tables.colSceneId: 'cafe-window',
+        Tables.colCreatedAt: now + i,
+      });
+    }
+    for (var i = 0; i < 2; i++) {
+      await sharedDb.insert(Tables.galleryItems, {
+        Tables.colId: 'seed_bamboo_$i',
+        Tables.colSceneId: 'forest-bamboo',
+        Tables.colCreatedAt: now + 100 + i,
+      });
+    }
   });
 
   tearDownAll(() {
@@ -145,13 +161,23 @@ void main() {
   }
 
   Future<void> settleOrPump(WidgetTester tester, UIStyle style) async {
-    // 使用 pump + runAsync：sqflite_common_ffi 的 DB 查询是真实 async 操作，
-    // 在 FakeAsync 环境下 pump(Duration) 无法让真实 Future 完成。
-    // 必须用 tester.runAsync 让真实 async 操作（DAO 查询）完成。
+    // 使用 pump + runAsync 循环：sqflite_common_ffi 的 DB 查询是真实 async 操作，
+    // 且分类页逐个场景串行统计照片数（20 次查询）。每次真实查询完成后，其后续
+    // 代码只在下一轮 pump 时推进，因此需要多轮 runAsync + pump 让串行查询全部完成。
     await tester.pump();
-    await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+    for (var i = 0; i < 30; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    // 分类场景卡片会异步加载网络图；测试环境请求失败后 ImageCacheUtil 会以 400ms/800ms
+    // 延迟重试，推进足够多轮假时钟+真实异步，避免测试结束时遗留 pending timer。
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 900));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
   }
 
   void setLargeViewport(WidgetTester tester) {
@@ -196,8 +222,8 @@ void main() {
           wrap(themeKey: ThemeKey.warmWhite, uiStyle: UIStyle.neumorphic));
       await settleOrPump(tester, UIStyle.neumorphic);
 
-      // 摘要：7 个场景 · 4 个大类等你探索
-      expect(find.textContaining('7 个场景'), findsOneWidget);
+      // 摘要：52 个场景 · 4 个大类等你探索
+      expect(find.textContaining('52 个场景'), findsOneWidget);
       expect(find.textContaining('4 个大类'), findsOneWidget);
       // 浏览分类 标题
       expect(find.text('浏览分类'), findsOneWidget);
@@ -237,9 +263,10 @@ void main() {
       await tester.tap(find.text('室内空间'));
       await settleOrPump(tester, UIStyle.neumorphic);
 
-      // indoor: cafe-window (咖啡馆) + custom_demo_001 (我的咖啡馆)
+      // indoor: 咖啡馆 + 图书馆（内置场景），不再包含旧 mock 的「我的咖啡馆」
       expect(find.text('咖啡馆'), findsOneWidget);
-      expect(find.text('我的咖啡馆'), findsOneWidget);
+      expect(find.text('图书馆'), findsOneWidget);
+      expect(find.text('我的咖啡馆'), findsNothing);
       // 其他分类的场景不出现
       expect(find.text('黄昏剪影'), findsNothing);
       expect(find.text('海边沙滩'), findsNothing);
@@ -373,9 +400,10 @@ void main() {
       await tester.tap(find.text('室内空间'));
       await settleOrPump(tester, UIStyle.neumorphic);
 
-      // cafe-window: 8 张, custom_demo_001: 1 张
+      // cafe-window: 8 张照片 → 显示 badge；其他无照片场景不显示
       expect(find.text('8 张'), findsOneWidget);
-      expect(find.text('1 张'), findsOneWidget);
+      expect(find.text('0 张'), findsNothing);
+      expect(find.text('1 张'), findsNothing);
     });
 
     testWidgets('does not render badge for scene with 0 photos',
@@ -503,6 +531,11 @@ void main() {
             uiStyleProvider.overrideWith((ref) => UIStyle.neumorphic),
             databaseProvider.overrideWith((ref) async => emptyDb),
             scenesDaoProvider.overrideWith((ref) async => ScenesDao(emptyDb)),
+            scenesSyncServiceProvider.overrideWith((ref) async => ScenesSyncService(
+                  await ref.watch(scenesDaoProvider.future),
+                  await ref.watch(usageDaoProvider.future),
+                  _NoopScenesNetwork(),
+                )),
           ],
           child: MaterialApp.router(routerConfig: goRouter),
         ),

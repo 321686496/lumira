@@ -180,6 +180,7 @@ Future<void> _onCreate(Database d, int v) async {
       mood TEXT,
       lut TEXT,
       is_favorite INTEGER DEFAULT 0,
+      hidden INTEGER NOT NULL DEFAULT 0,
       created_at INTEGER
     )
   ''');

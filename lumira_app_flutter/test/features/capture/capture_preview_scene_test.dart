@@ -59,11 +59,12 @@ void main() {
 
     expect(container.read(CaptureState.activeScenePresetIdProvider), 'cafe');
     // pill 行直接可见（无需展开抽屉）
+    final tokens = ThemeTokens.of(ThemeKey.warmWhite);
     expect(find.text('咖啡馆'), findsOneWidget);
-    expect(pillDecorationOf(tester, '咖啡馆').gradient, isA<LinearGradient>(),
-        reason: 'active 场景 pill 应为渐变 active 态');
-    expect(pillDecorationOf(tester, '街头').gradient, isNull,
-        reason: 'inactive 场景 pill 应为非渐变');
+    expect(pillDecorationOf(tester, '咖啡馆').color, tokens.brandSubtle,
+        reason: 'active 场景 pill 应为品牌高亮色');
+    expect(pillDecorationOf(tester, '街头').color, tokens.surfaceAlt,
+        reason: 'inactive 场景 pill 应为普通表面底色');
   });
 
   testWidgets(
@@ -79,9 +80,10 @@ void main() {
       await tester.pumpWidget(wrap(container: container));
       await tester.pumpAndSettle();
 
+      final tokens = ThemeTokens.of(ThemeKey.warmWhite);
       expect(find.text('不标记'), findsOneWidget);
-      expect(pillDecorationOf(tester, '不标记').gradient, isA<LinearGradient>());
-      expect(pillDecorationOf(tester, '咖啡馆').gradient, isNull);
+      expect(pillDecorationOf(tester, '不标记').color, tokens.brandSubtle);
+      expect(pillDecorationOf(tester, '咖啡馆').color, tokens.surfaceAlt);
     },
   );
 }

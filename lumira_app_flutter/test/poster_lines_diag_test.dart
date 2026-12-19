@@ -49,7 +49,8 @@ void main() {
 /// 返回 null = 正常；返回字符串 = 底部文字下方有 ≥2 条金线，描述具体情况。
 Future<String?> _scan(WidgetTester tester, Widget poster) async {
   final posterKey = GlobalKey();
-  await tester.binding.setSurfaceSize(const Size(300, 800));
+  // 按设计稿 430 宽画布扫描，避免 300 宽的人为挤压触发非真实溢出
+  await tester.binding.setSurfaceSize(const Size(430, 920));
   await tester.pumpWidget(
     MaterialApp(
       debugShowCheckedModeBanner: false,

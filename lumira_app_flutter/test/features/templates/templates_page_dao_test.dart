@@ -63,17 +63,17 @@ void main() {
     expect(paid.length, 4);
   });
 
-  categoryRegressionTests(db);
+  categoryRegressionTests(() => db);
 }
 
 // ============================================================
 // 分类误归回归：countTemplatesBySubtree 前缀匹配 + pruneStaleCategories 保护系统分类
 // ============================================================
-void categoryRegressionTests(Database db) {
+void categoryRegressionTests(Database Function() getDb) {
   Future<void> insertTemplate(
       String id, String category, Map<String, dynamic> cls) async {
     final now = DateTime.now().millisecondsSinceEpoch;
-    await db.insert(Tables.customTemplates, {
+    await getDb().insert(Tables.customTemplates, {
       Tables.colId: id,
       Tables.colName: id,
       Tables.colCategory: category,
@@ -92,7 +92,7 @@ void categoryRegressionTests(Database db) {
           {'style': 'geometric', 'method': 'overhead'});
       await insertTemplate(
           'food_overhead', 'food', {'style': 'overhead', 'method': 'flat'});
-      final dao = TemplatesDao(db);
+      final dao = TemplatesDao(getDb());
       final counts =
           await dao.countTemplatesBySubtree(['overhead'], parentPath: ['food']);
       expect(counts['overhead'], 1); // 仅 food_overhead，street_overhead 被排除
@@ -103,7 +103,7 @@ void categoryRegressionTests(Database db) {
           'landscape_flat', 'landscape', {'style': 'fresh', 'method': 'flat'});
       await insertTemplate(
           'stilllife_flat', 'still-life', {'style': 'flat'});
-      final dao = TemplatesDao(db);
+      final dao = TemplatesDao(getDb());
       final counts = await dao
           .countTemplatesBySubtree(['flat'], parentPath: ['still-life']);
       expect(counts['flat'], 1); // 仅 stilllife_flat，landscape_flat 被排除
@@ -112,7 +112,7 @@ void categoryRegressionTests(Database db) {
     test('无 parentPath 时仍可按一级前缀统计', () async {
       await insertTemplate(
           'food_overhead2', 'food', {'style': 'overhead', 'method': 'flat'});
-      final dao = TemplatesDao(db);
+      final dao = TemplatesDao(getDb());
       final counts = await dao.countTemplatesBySubtree(
           ['overhead'], parentPath: ['food']);
       expect(counts['overhead'], 1);
@@ -123,7 +123,7 @@ void categoryRegressionTests(Database db) {
     test('validKeys 为空时删除非系统分类，但保留 is_system=1 分类', () async {
       final now = DateTime.now().millisecondsSinceEpoch;
       // 系统分类 micro（is_system=1）
-      await db.insert(Tables.templateCategories, {
+      await getDb().insert(Tables.templateCategories, {
         Tables.colKey: 'macro',
         Tables.colName: '微距',
         Tables.colParentKey: null,
@@ -133,7 +133,7 @@ void categoryRegressionTests(Database db) {
         Tables.colUpdatedAt: now,
       });
       // 非系统远程分类（is_system=0）
-      await db.insert(Tables.templateCategories, {
+      await getDb().insert(Tables.templateCategories, {
         Tables.colKey: 'remote_cat',
         Tables.colName: '远程分类',
         Tables.colParentKey: null,
@@ -142,11 +142,11 @@ void categoryRegressionTests(Database db) {
         Tables.colIsActive: 1,
         Tables.colUpdatedAt: now,
       });
-      final dao = TemplatesDao(db);
+      final dao = TemplatesDao(getDb());
       // 后端清空场景：validKeys 为空集
       final deleted = await dao.pruneStaleCategories(const <String>{});
       expect(deleted, 1); // 仅删除 remote_cat
-      final rows = await db.query(Tables.templateCategories,
+      final rows = await getDb().query(Tables.templateCategories,
           columns: [Tables.colKey]);
       final keys = rows.map((r) => r[Tables.colKey] as String).toList();
       expect(keys, contains('macro'));
@@ -182,8 +182,25 @@ Future<void> _onCreate(Database db, int version) async {
       ${Tables.colIsBuiltin} INTEGER NOT NULL DEFAULT 0,
       ${Tables.colIsRecommended} INTEGER NOT NULL DEFAULT 0,
       ${Tables.colSource} TEXT NOT NULL DEFAULT 'builtin',
+      ${Tables.colTemplateGender} TEXT NOT NULL DEFAULT 'unisex',
       ${Tables.colCreatedAt} INTEGER NOT NULL,
       ${Tables.colUpdatedAt} INTEGER NOT NULL
+    )
+  ''');
+  await db.execute('''
+    CREATE TABLE ${Tables.templateCategories} (
+      ${Tables.colId} INTEGER PRIMARY KEY AUTOINCREMENT,
+      ${Tables.colKey} TEXT NOT NULL,
+      ${Tables.colName} TEXT NOT NULL,
+      ${Tables.colParentKey} TEXT,
+      ${Tables.colLevel} INTEGER NOT NULL DEFAULT 1,
+      ${Tables.colIconUrl} TEXT NOT NULL DEFAULT '',
+      ${Tables.colDescription} TEXT NOT NULL DEFAULT '',
+      ${Tables.colSortOrder} INTEGER NOT NULL DEFAULT 0,
+      ${Tables.colIsSystem} INTEGER NOT NULL DEFAULT 0,
+      ${Tables.colIsActive} INTEGER NOT NULL DEFAULT 1,
+      ${Tables.colUpdatedAt} INTEGER NOT NULL,
+      UNIQUE(${Tables.colKey}, ${Tables.colParentKey})
     )
   ''');
 }

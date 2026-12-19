@@ -36,6 +36,9 @@ void main() {
     dao = GalleryDao(db);
     container = ProviderContainer(overrides: [
       galleryDaoProvider.overrideWith((ref) async => dao),
+      // GalleryPage 会在 data 分支异步预载场景名；不覆盖会走 databaseProvider
+      // 打开真实库，挂起并占住 ffi 全局锁，导致 tearDown 中 db.close 永久等待。
+      scenesDaoProvider.overrideWith((ref) async => throw StateError('scenes disabled in test')),
     ]);
     // Forced fix: gallery_page build 中 `ref.watch(galleryDaoProvider)` 在第一次 build 时
     // 返回 AsyncLoading，导致 daoAsync.when 显示 CircularProgressIndicator（无限动画），
@@ -274,7 +277,10 @@ void main() {
     // 内完成、根本不会渲染出 loading 帧，因此这里用带延迟的 DAO 还原真机时序。
     final slowDao = _DelayedGalleryDao(db, const Duration(milliseconds: 300));
     final slowContainer = ProviderContainer(
-      overrides: [galleryDaoProvider.overrideWith((ref) async => slowDao)],
+      overrides: [
+        galleryDaoProvider.overrideWith((ref) async => slowDao),
+        scenesDaoProvider.overrideWith((ref) async => throw StateError('scenes disabled in test')),
+      ],
     );
     addTearDown(slowContainer.dispose);
     await slowContainer.read(galleryDaoProvider.future);

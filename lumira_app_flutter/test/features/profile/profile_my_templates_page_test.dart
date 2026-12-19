@@ -65,8 +65,12 @@ void main() {
         GoRoute(
           path: RouteNames.capture,
           name: 'capture',
-          builder: (_, __) =>
-              const Scaffold(body: Center(child: Text('CAPTURE_PAGE'))),
+          builder: (_, state) => Scaffold(
+            body: Center(
+              child: Text(
+                  'CAPTURE_PAGE:${state.queryParams[RouteNames.paramTemplateId]}'),
+            ),
+          ),
         ),
       ],
     );
@@ -107,6 +111,13 @@ void main() {
     await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
+    // 冲掉封面图缓存失败重试的延迟 Timer（400ms + 800ms），避免测试结束报 pending timer。
+    // 重试链存在真实 async + 多级 Timer，需多轮推进才能完全排空。
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 900));
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
   }
 
   void setLargeViewport(WidgetTester tester) {
@@ -132,7 +143,8 @@ void main() {
       expect(find.text('0'), findsNWidgets(2));
       expect(find.text('自定义模板'), findsOneWidget);
       expect(find.text('使用次数'), findsOneWidget);
-      expect(find.text('收藏'), findsOneWidget);
+      // 收藏：StatsBar 标签 + 筛选栏 '收藏' FilterPill 各 1 个
+      expect(find.text('收藏'), findsNWidgets(2));
     });
 
     testWidgets('renders all 5 custom templates in list', (tester) async {
@@ -161,15 +173,16 @@ void main() {
       expect(find.text('导入模板'), findsOneWidget);
     });
 
-    testWidgets('renders filter bar with 5 filter pills', (tester) async {
+    testWidgets('renders filter bar with 6 filter pills', (tester) async {
       setLargeViewport(tester);
       await tester.pumpWidget(wrap(ThemeKey.warmWhite, UIStyle.neumorphic));
       await settleOrPump(tester, UIStyle.neumorphic);
 
-      // 5 个 filter pills
+      // 6 个 filter pills：全部 / 收藏 / 人像 / 风光 / 美食 / 其他
       // 注意：'人像' / '风光' / '美食' 同时出现在 FilterPill 和模板行的 tpl-cat-tag 中
-      // 所以用 findsAtLeastNWidgets(1) 验证 FilterPill 存在
+      // 所以用 findsAtLeastNWidgets(1) 验证 FilterPill 存在；'收藏' 同时是 StatsBar 标签
       expect(find.text('全部'), findsOneWidget);
+      expect(find.text('收藏'), findsNWidgets(2));
       expect(find.text('人像'), findsAtLeastNWidgets(1));
       expect(find.text('风光'), findsAtLeastNWidgets(1));
       expect(find.text('美食'), findsAtLeastNWidgets(1));
@@ -320,9 +333,10 @@ void main() {
       await settleOrPump(tester, UIStyle.neumorphic);
       expect(find.text('复制模板'), findsOneWidget);
 
-      // 点击 复制模板
+      // 点击 复制模板（Toast 1s 自动消失，此处只做短 pump 以保留 Toast 断言）
       await tester.tap(find.text('复制模板'));
-      await settleOrPump(tester, UIStyle.neumorphic);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
 
       // ActionSheet 关闭
       expect(find.text('编辑模板'), findsNothing);
@@ -344,7 +358,9 @@ void main() {
       await settleOrPump(tester, UIStyle.neumorphic);
 
       await tester.tap(find.text('删除模板'));
-      await settleOrPump(tester, UIStyle.neumorphic);
+      await tester.pump();
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 100)));
+      await tester.pump(const Duration(milliseconds: 50));
 
       // ActionSheet 关闭
       expect(find.text('删除模板'), findsNothing);
@@ -388,21 +404,22 @@ void main() {
       expect(find.text('取消'), findsNothing);
     });
 
-    testWidgets('tapping 拍摄 button on template row pushes /capture with templateId', (tester) async {
+    testWidgets('long-press action 套用拍摄 pushes /capture with templateId',
+        (tester) async {
       setLargeViewport(tester);
       await tester.pumpWidget(wrap(ThemeKey.warmWhite, UIStyle.neumorphic));
       await settleOrPump(tester, UIStyle.neumorphic);
 
-      // 模板行上的 '拍摄' 按钮
-      final applyBtn = find.text('拍摄');
-      expect(applyBtn, findsNWidgets(5)); // 5 个模板行各 1 个
-
-      // 点击第 1 个（复古胶片人像）
-      await tester.tap(applyBtn.first);
+      // 模板行已无内联 '拍摄' 按钮，改由长按动作面板的 '套用拍摄' 触发
+      expect(find.text('拍摄'), findsNothing);
+      await tester.longPress(find.text('复古胶片人像'));
       await settleOrPump(tester, UIStyle.neumorphic);
 
-      // 跳转到 capture
-      expect(find.text('CAPTURE_PAGE'), findsOneWidget);
+      await tester.tap(find.text('套用拍摄'));
+      await settleOrPump(tester, UIStyle.neumorphic);
+
+      // 跳转到 capture 并携带 templateId
+      expect(find.text('CAPTURE_PAGE:tpl_001'), findsOneWidget);
     });
 
     testWidgets('renders correctly across all 8 themes', (tester) async {
@@ -447,6 +464,7 @@ Future<void> _onCreate(Database db, int version) async {
       ${Tables.colDescription} TEXT NOT NULL DEFAULT '',
       ${Tables.colReferenceSource} TEXT NOT NULL DEFAULT '',
       ${Tables.colShortDesc} TEXT NOT NULL DEFAULT '',
+      ${Tables.colTemplateGender} TEXT NOT NULL DEFAULT 'unisex',
       ${Tables.colAmbienceJson} TEXT NOT NULL DEFAULT '{}',
       ${Tables.colCompositionJson} TEXT NOT NULL DEFAULT '{}',
       ${Tables.colPoseJson} TEXT NOT NULL DEFAULT '{}',

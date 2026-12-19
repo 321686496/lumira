@@ -2,13 +2,21 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'package:lumira_app_flutter/core/db/dao/scenes_dao.dart';
+import 'package:lumira_app_flutter/core/db/database_provider.dart';
+import 'package:lumira_app_flutter/core/db/seeders/builtin_data_seeder.dart';
 import 'package:lumira_app_flutter/core/router/route_names.dart';
 import 'package:lumira_app_flutter/core/theme/theme_controller.dart';
 import 'package:lumira_app_flutter/core/theme/theme_tokens.dart';
+import 'package:lumira_app_flutter/features/capture/data/capture_scene_mock_data.dart';
+import 'package:lumira_app_flutter/features/capture/data/scene_record_mapper.dart';
 import 'package:lumira_app_flutter/features/capture/pages/capture_scene_detail_page.dart';
 import 'package:lumira_app_flutter/shared/widgets/nav/lumira_nav.dart';
 
@@ -19,8 +27,45 @@ import '../../../test/helpers/test_http_overrides.dart';
 /// 覆盖 brief §5：≥8 项断言，含 UI 渲染 / 路由参数 / 用户交互 / 空状态。
 void main() {
   FlutterExceptionHandler? originalErrorHandler;
+  late Database sharedDb;
+  ProviderContainer? seedContainer;
 
-  setUp(() {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const MethodChannel('plugins.flutter.io/path_provider')
+        .setMockMethodCallHandler((call) async {
+      if (call.method == 'getApplicationDocumentsDirectory' ||
+          call.method == 'getTemporaryDirectory') {
+        return Directory.systemTemp.createTempSync('lumira_detail_test').path;
+      }
+      return null;
+    });
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfiNoIsolate;
+    final dbDir =
+        Directory.systemTemp.createTempSync('lumira_scene_detail_test').path;
+    await databaseFactory.setDatabasesPath(dbDir);
+    final dbPath = p.join(dbDir, 'lumira.db');
+    try {
+      await databaseFactory.deleteDatabase(dbPath);
+    } catch (_) {
+      // 文件可能不存在，忽略
+    }
+    seedContainer = ProviderContainer();
+    sharedDb = await seedContainer!.read(databaseProvider.future);
+    await BuiltinDataSeeder.seedAll(sharedDb);
+    await ScenesDao(sharedDb).upsert(customToRecord(
+      CaptureSceneMockData.customSceneExample,
+      isFavorite: false,
+    ));
+    await ScenesDao(sharedDb).setFavorite('cafe-window', true);
+  });
+
+  tearDownAll(() {
+    seedContainer?.dispose();
+  });
+
+  setUp(() async {
     HttpOverrides.global = TestHttpOverrides();
     originalErrorHandler = FlutterError.onError;
     FlutterError.onError = (FlutterErrorDetails details) {
@@ -29,6 +74,12 @@ void main() {
       }
       originalErrorHandler?.call(details);
     };
+    // 每个用例前重置收藏与自定义场景，避免用例间互相影响
+    await ScenesDao(sharedDb).setFavorite('cafe-window', true);
+    await ScenesDao(sharedDb).upsert(customToRecord(
+      CaptureSceneMockData.customSceneExample,
+      isFavorite: false,
+    ));
   });
 
   tearDown(() {
@@ -71,6 +122,7 @@ void main() {
       overrides: [
         themeKeyProvider.overrideWith((ref) => themeKey),
         uiStyleProvider.overrideWith((ref) => uiStyle),
+        databaseProvider.overrideWith((ref) async => sharedDb),
       ],
       child: MaterialApp.router(routerConfig: goRouter),
     );
@@ -111,7 +163,8 @@ void main() {
       await settleOrPump(tester, UIStyle.neumorphic);
 
       expect(find.text('氛围'), findsOneWidget);
-      expect(find.text('标签'), findsOneWidget);
+      // 页面标题/空态区可能同时出现多个「标签」入口
+      expect(find.text('标签'), findsWidgets);
       expect(find.text('推荐滤镜'), findsOneWidget);
       expect(find.text('拍摄小贴士'), findsOneWidget);
       expect(find.text('我的成就'), findsOneWidget);
@@ -123,11 +176,12 @@ void main() {
           wrap(themeKey: ThemeKey.warmWhite, uiStyle: UIStyle.neumorphic));
       await settleOrPump(tester, UIStyle.neumorphic);
 
-      expect(find.text('用此场景拍照'), findsOneWidget);
-      expect(find.text('加入组合'), findsOneWidget);
+      // 空态引导按钮 + 底部主按钮均使用该文案
+      expect(find.text('用此场景拍照'), findsWidgets);
+      expect(find.text('加入组合'), findsWidgets);
     });
 
-    testWidgets('renders favorite button in nav (favorite_border icon)',
+    testWidgets('renders favorite button in nav (favorite icon)',
         (tester) async {
       setLargeViewport(tester);
       await tester.pumpWidget(
@@ -135,6 +189,7 @@ void main() {
       await settleOrPump(tester, UIStyle.neumorphic);
 
       // cafe-window 是收藏场景，应显示 favorite（实心）
+      // debug removed
       expect(find.byIcon(Icons.favorite), findsOneWidget);
       expect(find.byIcon(Icons.arrow_back_ios_new), findsOneWidget);
     });
@@ -211,7 +266,7 @@ void main() {
           wrap(themeKey: ThemeKey.warmWhite, uiStyle: UIStyle.neumorphic));
       await settleOrPump(tester, UIStyle.neumorphic);
 
-      await tester.tap(find.text('用此场景拍照'));
+      await tester.tap(find.text('用此场景拍照').first);
       await settleOrPump(tester, UIStyle.neumorphic);
 
       expect(find.text('CAPTURE_PAGE:scene=cafe-window'), findsOneWidget);
@@ -281,7 +336,7 @@ void main() {
 
         expect(find.text('氛围'), findsOneWidget,
             reason: 'theme=${combo.theme}, style=${combo.style}');
-        expect(find.text('用此场景拍照'), findsOneWidget,
+        expect(find.text('用此场景拍照'), findsWidgets,
             reason: 'theme=${combo.theme}, style=${combo.style}');
         await tester.pumpWidget(const SizedBox.shrink());
       }

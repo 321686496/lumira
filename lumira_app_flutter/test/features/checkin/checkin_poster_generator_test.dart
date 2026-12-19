@@ -65,7 +65,7 @@ void main() {
       final styles = PosterStyleRegistry.stylesFor(PosterKind.checkin, PosterRatio.ratio34);
       expect(styles, hasLength(4));
       final ids = styles.map((s) => s.id).toSet();
-      expect(ids, containsAll({'ckF', 'ckBase', 'ckV4', 'ckM4'}));
+      expect(ids, containsAll({'ckF', 'ckF2', 'ckV2', 'ckM4'}));
     });
   });
 
@@ -98,16 +98,16 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('原版足迹 ckBase 在 FittedBox 无界约束下可布局', (tester) async {
+    testWidgets('奶油莫兰迪 ckF2 在 FittedBox 无界约束下可布局', (tester) async {
       final style = PosterStyleRegistry.stylesFor(PosterKind.checkin, PosterRatio.ratio34)
-          .firstWhere((s) => s.id == 'ckBase');
+          .firstWhere((s) => s.id == 'ckF2');
       await _pumpSteel(tester, style.builder(buildData()));
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('金字招牌 ckV4 在 FittedBox 无界约束下可布局', (tester) async {
+    testWidgets('鎏金画框 ckV2 在 FittedBox 无界约束下可布局', (tester) async {
       final style = PosterStyleRegistry.stylesFor(PosterKind.checkin, PosterRatio.ratio34)
-          .firstWhere((s) => s.id == 'ckV4');
+          .firstWhere((s) => s.id == 'ckV2');
       await _pumpSteel(tester, style.builder(buildData()));
       expect(tester.takeException(), isNull);
     });

@@ -48,10 +48,13 @@ Future<void> _snapshot(WidgetTester tester, GlobalKey key, String name,
     () async => boundary.toImage(pixelRatio: pixelRatio),
   );
   if (image == null) return;
-  final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+  final byteData = await tester.runAsync(
+    () => image.toByteData(format: ui.ImageByteFormat.png),
+  );
+  if (byteData == null) return;
   final file = File('$_outDir/$name.png');
   file.parent.createSync(recursive: true);
-  file.writeAsBytesSync(byteData!.buffer.asUint8List());
+  file.writeAsBytesSync(byteData.buffer.asUint8List());
   // ignore: avoid_print
   print('saved $_outDir/$name.png ${image.width}x${image.height}');
 }

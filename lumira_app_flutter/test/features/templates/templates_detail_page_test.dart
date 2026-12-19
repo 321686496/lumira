@@ -8,10 +8,14 @@ import 'package:go_router/go_router.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:lumira_app_flutter/core/db/database_provider.dart';
+import 'package:lumira_app_flutter/core/network/api_error.dart';
 import 'package:lumira_app_flutter/core/router/route_names.dart';
 import 'package:lumira_app_flutter/core/theme/theme_controller.dart';
 import 'package:lumira_app_flutter/core/theme/theme_tokens.dart';
 import 'package:lumira_app_flutter/features/templates/data/owned_templates_repository.dart';
+import 'package:lumira_app_flutter/features/templates/data/remote_template_dto.dart';
+import 'package:lumira_app_flutter/features/templates/data/remote_templates_providers.dart';
+import 'package:lumira_app_flutter/features/templates/data/remote_templates_repository.dart';
 import 'package:lumira_app_flutter/features/templates/pages/templates_detail_page.dart';
 import 'package:lumira_app_flutter/features/templates/widgets/pose_silhouette.dart';
 import 'package:lumira_app_flutter/shared/widgets/nav/lumira_nav.dart';
@@ -88,6 +92,9 @@ void main() {
         databaseProvider.overrideWith((ref) async => db),
         themeKeyProvider.overrideWith((ref) => themeKey),
         uiStyleProvider.overrideWith((ref) => uiStyle),
+        // 未知模板走 remote 慢路径：测试用 404 fake，避免触发真实 API/Auth 初始化
+        remoteTemplatesRepositoryProvider
+            .overrideWith((ref) async => _NotFoundRemoteTemplatesRepository()),
       ],
       child: MaterialApp.router(routerConfig: goRouter),
     );
@@ -176,9 +183,11 @@ void main() {
       await settleOrPump(tester, UIStyle.neumorphic);
 
       // 封面应从本地 asset 加载（修复详情页封面加载不出来）
+      // Image.asset(cacheWidth:) 会把 AssetImage 包成 ResizeImage，需解包后断言
       final covers = tester
           .widgetList<Image>(find.byType(Image))
           .map((i) => i.image)
+          .map((p) => p is ResizeImage ? p.imageProvider : p)
           .whereType<AssetImage>()
           .where((a) =>
               a.assetName == 'assets/images/templates/cafe_portrait.jpg');
@@ -496,4 +505,33 @@ void main() {
       }
     });
   });
+}
+
+/// 远端模板仓库 fake：任何未知模板均返回 404 → templateDetailProvider 返回 null
+class _NotFoundRemoteTemplatesRepository implements RemoteTemplatesRepository {
+  @override
+  Future<RemoteTemplateDetailDto> fetchDetail(String id) async {
+    throw const ApiException(ApiErrorKind.notFound, 'Not Found', statusCode: 404);
+  }
+
+  @override
+  Future<List<TemplateCategoryDto>> fetchCategories() async =>
+      throw UnimplementedError();
+
+  @override
+  Future<RemoteTemplateListResponseDto> list({
+    int? since,
+    String? category,
+  }) async =>
+      throw UnimplementedError();
+
+  @override
+  Future<RemoteTemplateSearchResponseDto> search({
+    required String q,
+    required TemplateSearchSort sort,
+    String? category,
+    int page = 1,
+    int pageSize = 20,
+  }) async =>
+      throw UnimplementedError();
 }

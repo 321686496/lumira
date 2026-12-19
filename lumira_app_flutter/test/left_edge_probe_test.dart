@@ -40,8 +40,9 @@ void main() {
     await tester.pumpAndSettle();
 
     final boundary = key.currentContext!.findRenderObject() as RenderRepaintBoundary;
-    final image = await boundary.toImage();
-    final bytes = (await image.toByteData())!;
+    // 真实 GPU/引擎回调必须在 runAsync 中等待，否则在 FakeAsync 区内永不完成。
+    final image = (await tester.runAsync(() => boundary.toImage()))!;
+    final bytes = (await tester.runAsync(() => image.toByteData()))!;
     final data = bytes.buffer.asUint8List();
     final w = image.width, h = image.height;
 

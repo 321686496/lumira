@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'poster_common.dart';
@@ -521,16 +523,15 @@ class _DEInk extends StatelessWidget {
           Positioned(
             bottom: -60 * k,
             left: -40 * k,
-            child: Container(
-              width: 260 * k,
-              height: 260 * k,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border(
-                  bottom: BorderSide(color: PosterPalette.gold.withOpacity(.3), width: 2),
+            child: Transform.rotate(
+              angle: 0.44,
+              child: CustomPaint(
+                size: Size(260 * k, 260 * k),
+                painter: _BottomArcPainter(
+                  color: PosterPalette.gold.withOpacity(.3),
+                  strokeWidth: 2,
                 ),
               ),
-              transform: Matrix4.rotationZ(0.44),
             ),
           ),
           Positioned(top: 120 * k, right: 60 * k, child: _InkDot(5 * k)),
@@ -755,9 +756,14 @@ class _DDCinema extends StatelessWidget {
                         'LUMIRA TEMPLATE',
                         style: posterPlain(9 * k, color: PosterPalette.goldDeep, weight: FontWeight.w600, letterSpacing: 3 * k),
                       ),
-                      Text(
-                        d.category,
-                        style: posterPlain(9 * k, color: PosterPalette.text3, letterSpacing: 2 * k),
+                      Flexible(
+                        child: Text(
+                          d.category,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.right,
+                          style: posterPlain(9 * k, color: PosterPalette.text3, letterSpacing: 2 * k),
+                        ),
                       ),
                     ],
                   ),
@@ -886,7 +892,9 @@ class _P3Gallery extends StatelessWidget {
               width: 14 * k,
               height: 14 * k,
               decoration: const BoxDecoration(
-                border: Border(left: BorderSide(color: Color(0xFFB9AB93))),
+                border: Border.fromBorderSide(
+                  BorderSide(color: Color(0xFFB9AB93)),
+                ),
                 shape: BoxShape.circle,
               ),
             ),
@@ -1193,4 +1201,26 @@ class _Stage1Sketch extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 山水弧线：仅绘制圆的下半弧（圆形 BoxDecoration 不支持单边边框）。
+class _BottomArcPainter extends CustomPainter {
+  const _BottomArcPainter({required this.color, required this.strokeWidth});
+
+  final Color color;
+  final double strokeWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..color = color;
+    final rect = (Offset.zero & size).deflate(strokeWidth / 2);
+    canvas.drawArc(rect, 0.08 * math.pi, 0.84 * math.pi, false, paint);
+  }
+
+  @override
+  bool shouldRepaint(_BottomArcPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.strokeWidth != strokeWidth;
 }

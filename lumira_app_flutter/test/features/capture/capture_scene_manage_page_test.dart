@@ -5,22 +5,63 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'package:lumira_app_flutter/core/db/dao/scenes_dao.dart';
+import 'package:lumira_app_flutter/core/db/database_provider.dart';
+import 'package:lumira_app_flutter/core/db/tables.dart';
 import 'package:lumira_app_flutter/core/router/route_names.dart';
 import 'package:lumira_app_flutter/core/theme/theme_controller.dart';
 import 'package:lumira_app_flutter/core/theme/theme_tokens.dart';
+import 'package:lumira_app_flutter/features/capture/data/capture_scene_mock_data.dart';
+import 'package:lumira_app_flutter/features/capture/data/scene_record_mapper.dart';
 import 'package:lumira_app_flutter/features/capture/pages/capture_scene_manage_page.dart';
 import 'package:lumira_app_flutter/shared/widgets/nav/lumira_nav.dart';
 
 import '../../../test/helpers/test_http_overrides.dart';
+
+Future<void> _onCreate(Database db, int version) async {
+  await db.execute('''
+    CREATE TABLE IF NOT EXISTS ${Tables.scenes} (
+      ${Tables.colId} TEXT PRIMARY KEY,
+      ${Tables.colName} TEXT NOT NULL,
+      ${Tables.colIcon} TEXT NOT NULL DEFAULT '',
+      ${Tables.colCategory} TEXT NOT NULL DEFAULT '',
+      ${Tables.colStyle} TEXT NOT NULL DEFAULT '',
+      ${Tables.colFilterJson} TEXT NOT NULL DEFAULT '{}',
+      ${Tables.colVibe} TEXT NOT NULL DEFAULT '',
+      ${Tables.colDescription} TEXT NOT NULL DEFAULT '',
+      ${Tables.colExampleImagesJson} TEXT NOT NULL DEFAULT '[]',
+      ${Tables.colTipsJson} TEXT NOT NULL DEFAULT '[]',
+      ${Tables.colWhereToShoot} TEXT NOT NULL DEFAULT '',
+      ${Tables.colBestTime} TEXT NOT NULL DEFAULT '',
+      ${Tables.colSceneGuideJson} TEXT NOT NULL DEFAULT '{}',
+      ${Tables.colRelatedCategory} TEXT NOT NULL DEFAULT '',
+      ${Tables.colRecommendedTagIdsJson} TEXT NOT NULL DEFAULT '[]',
+      ${Tables.colTagIdsJson} TEXT NOT NULL DEFAULT '[]',
+      ${Tables.colCreator} TEXT NOT NULL DEFAULT 'user',
+      ${Tables.colIsFavorite} INTEGER NOT NULL DEFAULT 0,
+      ${Tables.colCoverUrl} TEXT NOT NULL DEFAULT '',
+      ${Tables.colCreatedAt} INTEGER NOT NULL,
+      ${Tables.colUpdatedAt} INTEGER NOT NULL
+    )
+  ''');
+}
 
 /// Task 2.10 — CaptureSceneManagePage 测试
 ///
 /// 覆盖 brief §5：≥8 项断言，含 UI 渲染 / 路由参数 / 用户交互 / 空状态 / 业务逻辑（CRUD）。
 void main() {
   FlutterExceptionHandler? originalErrorHandler;
+  late Database db;
 
-  setUp(() {
+  setUpAll(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfiNoIsolate;
+  });
+
+  setUp(() async {
     HttpOverrides.global = TestHttpOverrides();
     originalErrorHandler = FlutterError.onError;
     FlutterError.onError = (FlutterErrorDetails details) {
@@ -29,11 +70,23 @@ void main() {
       }
       originalErrorHandler?.call(details);
     };
+    // 每个用例使用独立内存库，避免收藏/CRUD 状态相互污染
+    db = await databaseFactory.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(version: 1, onCreate: _onCreate),
+    );
+    final dao = ScenesDao(db);
+    await dao.setFavorite('cafe-window', true);
+    await dao.upsert(customToRecord(
+      CaptureSceneMockData.customSceneExample,
+      isFavorite: false,
+    ));
   });
 
-  tearDown(() {
+  tearDown(() async {
     HttpOverrides.global = null;
     FlutterError.onError = originalErrorHandler;
+    await db.close();
   });
 
   Widget wrap({
@@ -63,6 +116,7 @@ void main() {
       overrides: [
         themeKeyProvider.overrideWith((ref) => themeKey),
         uiStyleProvider.overrideWith((ref) => uiStyle),
+        databaseProvider.overrideWith((ref) async => db),
       ],
       child: MaterialApp.router(routerConfig: goRouter),
     );
@@ -325,7 +379,8 @@ void main() {
       await tester.tap(find.text('保存'));
       await settleOrPump(tester, UIStyle.neumorphic);
 
-      expect(find.text('请输入场景名称'), findsOneWidget);
+      // 输入框校验错误与 SnackBar 会同时展示该提示
+      expect(find.text('请填写场景名称'), findsNWidgets(2));
     });
 
     testWidgets('saving form with valid name creates scene and closes form',

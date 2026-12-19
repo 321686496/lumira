@@ -229,7 +229,8 @@ void main() {
       // 7. RecordCard（real invitee）
       expect(find.text('邀请记录'), findsOneWidget);
       expect(find.text('333333…3333'), findsOneWidget);
-      expect(find.text('直接邀请'), findsOneWidget);
+      // 记录行副标题已合并为「日期 · 渠道」
+      expect(find.textContaining(' · 直接邀请'), findsOneWidget);
     });
 
     testWidgets('renders dynamic reward ladder from tiers', (tester) async {
@@ -270,12 +271,12 @@ void main() {
       await settleOrPump(tester, UIStyle.neumorphic);
 
       expect(find.text('333333…3333'), findsOneWidget);
-      expect(find.text('直接邀请'), findsOneWidget);
       // activatedAt 为秒级；按本地时区计算期望日期（若按毫秒解析会渲出 1970-…）
       final _t = DateTime.fromMillisecondsSinceEpoch(1700000001 * 1000);
       final _date =
           '${_t.year}-${_t.month.toString().padLeft(2, '0')}-${_t.day.toString().padLeft(2, '0')}';
-      expect(find.text(_date), findsOneWidget);
+      expect(find.text('$_date · 直接邀请'), findsOneWidget);
+      expect(find.text(_date), findsNothing);
     });
 
     testWidgets('shows my invite code', (tester) async {

@@ -176,8 +176,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        container.read(CaptureState.effectiveCameraProvider).flashMode,
-        'on',
+        container.read(CaptureState.flashModeProvider),
+        CaptureFlashMode.on,
       );
     });
 

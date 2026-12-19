@@ -10,7 +10,7 @@ void main() {
     databaseFactory = databaseFactoryFfi;
   });
 
-  test('reseedBuiltinCovers updates 12 builtin covers from picsum to asset paths', () async {
+  test('reseedBuiltinCovers updates builtin covers from picsum to asset paths', () async {
     final db = await openDatabase(inMemoryDatabasePath, version: 1,
         onCreate: (db, v) async {
       await db.execute('''
@@ -45,9 +45,11 @@ void main() {
     });
 
     // Insert a builtin template with old picsum URL
+    // soft_portrait 是 TemplateRegistry 中当前内置模板的真实 meta.id
+    // （cafe_portrait 仅为指向 softPortraitTemplate 的历史别名）
     await db.insert(Tables.customTemplates, {
-      Tables.colId: 'cafe_portrait',
-      Tables.colName: '咖啡馆人像',
+      Tables.colId: 'soft_portrait',
+      Tables.colName: '窗边柔光人像',
       Tables.colCategory: 'portrait',
       Tables.colCover: 'https://picsum.photos/seed/template-cafe-portrait/400/600',
       Tables.colIsBuiltin: 1,
@@ -58,9 +60,10 @@ void main() {
     await BuiltinDataSeeder.reseedBuiltinCovers(db);
 
     final rows = await db.query(Tables.customTemplates,
-        where: '${Tables.colId} = ?', whereArgs: ['cafe_portrait']);
+        where: '${Tables.colId} = ?', whereArgs: ['soft_portrait']);
     expect(rows, isNotEmpty);
-    expect(rows.first[Tables.colCover], 'assets/images/templates/cafe_portrait.jpg');
+    expect(rows.first[Tables.colCover],
+        'assets/images/templates/soft_portrait_1.jpg');
     await db.close();
   });
 }

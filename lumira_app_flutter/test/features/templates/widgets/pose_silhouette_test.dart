@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:lumira_app_flutter/features/templates/widgets/pose_silhouette.dart';
@@ -7,7 +6,7 @@ import 'package:lumira_app_flutter/features/templates/widgets/pose_silhouette.da
 void main() {
   group('PoseSilhouette', () {
     testWidgets(
-        'builtin silhouette renders real SVG art instead of generic icon',
+        'builtin silhouette renders real PNG asset instead of generic icon',
         (tester) async {
       await tester.pumpWidget(const MaterialApp(
         home: Center(
@@ -22,7 +21,11 @@ void main() {
         ),
       ));
 
-      expect(find.byType(SvgPicture), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('silhouette_png_standing-profile')),
+        findsOneWidget,
+      );
+      expect(find.byType(Image), findsOneWidget);
       expect(find.byIcon(Icons.person_outline), findsNothing);
     });
 

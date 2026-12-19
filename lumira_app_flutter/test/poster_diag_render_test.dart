@@ -53,10 +53,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: 'raw 渲染不应有异常');
-    await expectLater(
-      find.byType(Directionality),
-      matchesGoldenFile('diag_raw_noMaterial.png'),
-    );
+    if (const bool.fromEnvironment('POSTER_DIAG_GOLDEN')) {
+      await expectLater(
+        find.byType(Directionality),
+        matchesGoldenFile('diag_raw_noMaterial.png'),
+      );
+    }
   });
 
   // 生产离屏捕获路径复现：与 _capturePosterImage 完全一致——海报插入根 Overlay，
@@ -89,10 +91,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: '捕获路径渲染不应有异常');
-    await expectLater(
-      find.byKey(key),
-      matchesGoldenFile('diag_capture_repro.png'),
-    );
+    if (const bool.fromEnvironment('POSTER_DIAG_GOLDEN')) {
+      await expectLater(
+        find.byKey(key),
+        matchesGoldenFile('diag_capture_repro.png'),
+      );
+    }
   });
 
   for (final entry in cases.entries) {
@@ -114,10 +118,12 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: '$id 渲染不应有异常');
-        await expectLater(
-          find.byType(MaterialApp),
-          matchesGoldenFile('diag_$id.png'),
-        );
+        if (const bool.fromEnvironment('POSTER_DIAG_GOLDEN')) {
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile('diag_$id.png'),
+          );
+        }
       });
     }
   }

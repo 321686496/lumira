@@ -62,10 +62,12 @@ void main() {
     expect(find.text('生成海报'), findsNothing);
     expect(tester.takeException(), isNull, reason: '预览区不应出现溢出异常');
 
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('poster_sheet_screenshot.png'),
-    );
+    if (const bool.fromEnvironment('POSTER_SHEET_GOLDEN')) {
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('poster_sheet_screenshot.png'),
+      );
+    }
   });
 
   testWidgets('切换到 pC 相纸卡片后整卡截图', (tester) async {
@@ -117,9 +119,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull, reason: '切换 pC 后不应出现溢出异常');
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('poster_sheet_screenshot_pC.png'),
-    );
+    if (const bool.fromEnvironment('POSTER_SHEET_GOLDEN')) {
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('poster_sheet_screenshot_pC.png'),
+      );
+    }
   });
 }

@@ -273,12 +273,12 @@ void main() {
 
       final layer =
           tester.widget<SilhouetteLayer>(find.byType(SilhouetteLayer));
-      // soft_portrait: 默认姿势 pose1（asset 路径, x0.55 y0.45 scale0.85）
+      // soft_portrait: 默认姿势 pose1（asset 路径, x0.5 y0.5 scale2.5）
       expect(layer.silhouetteData,
           'assets/images/silhouettes/soft_portrait_pose1.png');
-      expect(layer.positionX, 0.55);
-      expect(layer.positionY, 0.45);
-      expect(layer.scale, 0.85);
+      expect(layer.positionX, 0.5);
+      expect(layer.positionY, 0.5);
+      expect(layer.scale, 2.5);
       expect(layer.rotation, 0);
     });
   });

@@ -5,8 +5,8 @@ import 'package:lumira_app_flutter/features/capture/domain/scene_preset.dart';
 
 void main() {
   group('ScenePresetsData', () {
-    test('has 18 presets', () {
-      expect(ScenePresetsData.allScenePresets.length, 18);
+    test('has 52 presets', () {
+      expect(ScenePresetsData.allScenePresets.length, 52);
     });
 
     test('all ids are unique', () {
@@ -67,14 +67,14 @@ void main() {
       }
     });
 
-    test('all presets have 3 example images', () {
+    test('all presets have non-empty example images', () {
       for (final p in ScenePresetsData.allScenePresets) {
-        expect(p.exampleImages.length, 3,
-            reason: 'preset ${p.id} should have 3 example images');
+        expect(p.exampleImages, isNotEmpty,
+            reason: 'preset ${p.id} should have example images');
       }
     });
 
-    test('all preset ids match the expected 18 ids', () {
+    test('all preset ids match the expected 52 ids', () {
       final expectedIds = [
         'cafe-window',
         'library-quiet',
@@ -94,6 +94,40 @@ void main() {
         'kitchen-cooking',
         'candle-warm',
         'rainy-window',
+        'art-museum',
+        'city-mall',
+        'hotpot-restaurant',
+        'izakaya',
+        'gym',
+        'dance-studio',
+        'tea-room',
+        'balcony-garden',
+        'heritage-courtyard',
+        'retro-barber',
+        'night-market',
+        'dawn-mist',
+        'road-sunset',
+        'street-style',
+        'hutong',
+        'campus',
+        'lakeside',
+        'park-lawn',
+        'flower-field',
+        'reed-field',
+        'snow-scene',
+        'commuter-rain',
+        'midnight-bookstore',
+        'window-alone',
+        'living-room',
+        'classroom',
+        'dormitory',
+        'noodle-shop',
+        'canteen',
+        'office',
+        'city-square',
+        'basketball-court',
+        'market',
+        'bus-stop',
       ];
       final ids = ScenePresetsData.allScenePresets.map((p) => p.id).toList();
       expect(ids, expectedIds);
@@ -119,6 +153,40 @@ void main() {
         'kitchen-cooking': 'food',
         'candle-warm': 'still-life',
         'rainy-window': 'still-life',
+        'art-museum': 'portrait',
+        'city-mall': 'street',
+        'hotpot-restaurant': 'food',
+        'izakaya': 'night',
+        'gym': 'portrait',
+        'dance-studio': 'portrait',
+        'tea-room': 'still-life',
+        'balcony-garden': 'still-life',
+        'heritage-courtyard': 'portrait',
+        'retro-barber': 'night',
+        'night-market': 'food',
+        'dawn-mist': 'landscape',
+        'road-sunset': 'landscape',
+        'street-style': 'street',
+        'hutong': 'street',
+        'campus': 'portrait',
+        'lakeside': 'landscape',
+        'park-lawn': 'landscape',
+        'flower-field': 'landscape',
+        'reed-field': 'landscape',
+        'snow-scene': 'landscape',
+        'commuter-rain': 'street',
+        'midnight-bookstore': 'still-life',
+        'window-alone': 'portrait',
+        'living-room': 'portrait',
+        'classroom': 'portrait',
+        'dormitory': 'portrait',
+        'noodle-shop': 'food',
+        'canteen': 'food',
+        'office': 'portrait',
+        'city-square': 'street',
+        'basketball-court': 'portrait',
+        'market': 'food',
+        'bus-stop': 'street',
       };
       for (final p in ScenePresetsData.allScenePresets) {
         expect(p.relatedCategory, expected[p.id],

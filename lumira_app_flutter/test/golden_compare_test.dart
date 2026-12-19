@@ -12,9 +12,10 @@ void main() {
     final secondaryFile = File('${dir.path}/btn_neu_secondary.png');
 
     Future<ui.Image> decode(File f) async {
-      final bytes = await f.readAsBytes();
+      // 真实文件 IO 必须在 runAsync 中执行，否则在 testWidgets 的 FakeAsync 区内永不完成。
+      final bytes = await tester.binding.runAsync(() => f.readAsBytes());
       return await tester.binding.runAsync(
-          () => decodeImageFromList(bytes)) as ui.Image;
+          () => decodeImageFromList(bytes!)) as ui.Image;
     }
 
     final normal = await decode(normalFile);

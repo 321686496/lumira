@@ -157,14 +157,14 @@ void main() {
       await tester.pumpWidget(wrap(ThemeKey.warmWhite, UIStyle.neumorphic));
       await settleOrPump(tester, UIStyle.neumorphic);
 
-      // 1. HeroCard
+      // 1. HeroCard（用户名 + 等级 + 偏好签名 + 作品/模板/收藏统计）
       expect(find.text('小美'), findsOneWidget);
-      expect(find.text('Lv.12 入门学徒'), findsOneWidget);
-      expect(find.text('经验'), findsOneWidget);
-      expect(find.text('还差 720 XP 升级至进阶学徒'), findsOneWidget);
-      // 2. StatsCard（3 列）
-      expect(find.text('拍摄作品'), findsOneWidget);
-      expect(find.text('使用模板'), findsOneWidget);
+      expect(find.text('Lv.12'), findsOneWidget);
+      expect(find.text('入门学徒'), findsNothing);
+      expect(find.text('经验'), findsNothing);
+      // 2. Stats 统计（3 列）
+      expect(find.text('作品'), findsOneWidget);
+      expect(find.text('模板'), findsOneWidget);
       expect(find.text('收藏'), findsOneWidget);
       // 3. 我的内容（记录功能统一入口）
       expect(find.text('我的内容'), findsOneWidget);
@@ -174,20 +174,26 @@ void main() {
       expect(find.text('我的精选集'), findsOneWidget);
       // 4. FragmentCard（4 项）
       expect(find.text('碎片收集'), findsOneWidget);
+      expect(find.text('10/20 已集'), findsOneWidget);
       expect(find.text('人像'), findsOneWidget);
       expect(find.text('风光'), findsOneWidget);
       expect(find.text('美食'), findsOneWidget);
       expect(find.text('街拍'), findsOneWidget);
       // 5. QuickActionsRow
       expect(find.text('成长中心'), findsOneWidget);
+      expect(find.text('我的组合'), findsOneWidget);
       expect(find.text('邀请有礼'), findsOneWidget);
       expect(find.text('摄影美学院'), findsOneWidget);
-      // 6. MenuCard
+      // 6. MenuCard（设置已上移至导航栏图标）
       expect(find.text('我的模板'), findsOneWidget);
       expect(find.text('场景管理'), findsOneWidget);
       expect(find.text('导入模板'), findsOneWidget);
-      expect(find.text('设置'), findsOneWidget);
+      expect(find.text('我的奖励'), findsOneWidget);
+      expect(find.text('我的积分'), findsOneWidget);
+      expect(find.text('兑换码'), findsOneWidget);
       expect(find.text('关于如画'), findsOneWidget);
+      expect(find.text('联系我们'), findsOneWidget);
+      expect(find.text('设置'), findsNothing);
     });
 
     testWidgets('tapping 成长中心 pushes /profile/growth', (tester) async {
@@ -217,7 +223,8 @@ void main() {
       await tester.pumpWidget(wrap(ThemeKey.warmWhite, UIStyle.neumorphic));
       await settleOrPump(tester, UIStyle.neumorphic);
 
-      await tester.tap(find.text('设置'));
+      // 设置入口已从 MenuCard 移至 LumiraNav actions 图标
+      await tester.tap(find.byIcon(Icons.settings_outlined));
       await settleOrPump(tester, UIStyle.neumorphic);
 
       expect(find.text('PROFILE_SETTINGS'), findsOneWidget);
@@ -292,8 +299,7 @@ void main() {
       await tester.pumpWidget(wrap(ThemeKey.warmWhite, UIStyle.neumorphic));
       await settleOrPump(tester, UIStyle.neumorphic);
 
-      expect(find.text('完善摄影偏好'), findsOneWidget);
-      expect(find.text('告诉我们你的性别、水平、拍摄场景与频率'), findsOneWidget);
+      expect(find.text('完善摄影偏好 ›'), findsOneWidget);
     });
 
     testWidgets('tapping prefs card empty state pushes /profile/edit', (tester) async {
@@ -301,7 +307,7 @@ void main() {
       await tester.pumpWidget(wrap(ThemeKey.warmWhite, UIStyle.neumorphic));
       await settleOrPump(tester, UIStyle.neumorphic);
 
-      await tester.tap(find.text('完善摄影偏好'));
+      await tester.tap(find.text('完善摄影偏好 ›'));
       await settleOrPump(tester, UIStyle.neumorphic);
 
       expect(find.text('PROFILE_EDIT'), findsOneWidget);
@@ -325,16 +331,8 @@ void main() {
 
       // HeroCard 用真实资料昵称
       expect(find.text('小鹿'), findsOneWidget);
-      // 偏好摘要详情态
-      expect(find.text('摄影偏好'), findsOneWidget);
-      expect(find.text('性别'), findsOneWidget);
-      expect(find.text('男'), findsOneWidget);
-      expect(find.text('摄影水平'), findsOneWidget);
-      expect(find.text('新手'), findsOneWidget);
-      expect(find.text('拍摄频率'), findsOneWidget);
-      expect(find.text('每周'), findsOneWidget);
-      expect(find.text('常用场景'), findsOneWidget);
-      expect(find.text('咖啡馆 / 旅行'), findsOneWidget);
+      // 偏好摘要详情态：单行合并展示（性别 · 水平 · 频率 · 常用场景）
+      expect(find.text('男 · 新手 · 每周 · 咖啡馆/旅行'), findsOneWidget);
     });
   });
 }

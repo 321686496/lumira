@@ -85,9 +85,9 @@ class _CaptureSceneDetailPageState
         _scene = record.creator == 'user'
             ? sceneRecordToCustom(record)
             : sceneRecordToPreset(record);
-        final custom = _scene as CustomScenePreset?;
-        if (custom != null) {
-          _editableTagIds = List<String>.from(custom.tagIds);
+        final loadedScene = _scene;
+        if (loadedScene is CustomScenePreset) {
+          _editableTagIds = List<String>.from(loadedScene.tagIds);
         }
         // 加载该场景下拍摄的真实照片
         final galleryDao = await ref.read(galleryDaoProvider.future);

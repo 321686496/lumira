@@ -211,7 +211,7 @@ void main() {
           reason: '/splash must be a declared route (it is the initial location)');
     });
 
-    test('router configuration has 73 routes', () {
+    test('router configuration has 85 routes', () {
       final router = container.read(routerProvider);
       // Count routes by traversing the configuration.
       // 本任务所有路由均为顶层 GoRoute（无 ShellRoute、无子路由），
@@ -225,6 +225,7 @@ void main() {
       // （此后多次新增路由未同步本断言，实际已漂移至 81 条；
       // 修复设置页「默认分辨率」缺注册的 /profile/settings/resolution 后为 82 条。
       // （通知详情页改由 Navigator 直接压栈，不再占用 GoRoute。）
+      // 后续新增 onBoarding/模板分类/收藏/导出/积分/客服等页面后，当前实际为 85 条。
       int count = 0;
       void countRoutes(List<RouteBase> routes) {
         for (final route in routes) {
@@ -235,8 +236,8 @@ void main() {
         }
       }
       countRoutes(router.routeConfiguration.routes);
-      expect(count, 82,
-          reason: 'router must declare 82 top-level GoRoute entries (including the newly registered /profile/settings/resolution)');
+      expect(count, 85,
+          reason: 'router must declare 85 top-level GoRoute entries');
     });
 
     test('router resolves all 45 paths without error', () {

@@ -71,6 +71,7 @@ Future<void> _onCreate(Database db, int version) async {
       ${Tables.colIsRecommended} INTEGER NOT NULL DEFAULT 0,
       ${Tables.colSource} TEXT NOT NULL DEFAULT 'builtin',
       ${Tables.colShortDesc} TEXT NOT NULL DEFAULT '',
+      ${Tables.colTemplateGender} TEXT NOT NULL DEFAULT 'unisex',
       ${Tables.colAmbienceJson} TEXT NOT NULL DEFAULT '{}',
       ${Tables.colCreatedAt} INTEGER NOT NULL,
       ${Tables.colUpdatedAt} INTEGER NOT NULL

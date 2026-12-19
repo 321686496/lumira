@@ -16,6 +16,7 @@ import 'package:lumira_app_flutter/core/theme/theme_tokens.dart';
 import 'package:lumira_app_flutter/features/academy/data/academy_dao.dart';
 import 'package:lumira_app_flutter/features/profile/pages/profile_growth_page.dart';
 import 'package:lumira_app_flutter/features/profile/providers/growth_providers.dart';
+import 'package:lumira_app_flutter/features/profile/widgets/shooting_calendar_heatmap.dart';
 import 'package:lumira_app_flutter/shared/widgets/nav/lumira_nav.dart';
 
 import '../../../test/helpers/test_http_overrides.dart';
@@ -129,9 +130,9 @@ void main() {
       await tester.pumpWidget(wrap());
       await settleOrPump(tester);
 
-      // GrowthSummary.empty: level=1, levelName='新手'
+      // GrowthSummary: level=1, levelName='初学者'（LEVEL_THRESHOLDS Lv.1）
       expect(find.text('1'), findsOneWidget);
-      expect(find.text('新手'), findsOneWidget);
+      expect(find.text('初学者'), findsOneWidget);
       // 成就：6 项占位全部 locked → '0 / 6'
       expect(find.text('0 / 6'), findsOneWidget);
       // 本月 0 张（空 DB 无活动）
@@ -156,14 +157,12 @@ void main() {
       await tester.pumpWidget(wrap());
       await settleOrPump(tester);
 
-      var cellCount = 0;
-      for (var i = 0; i < 120; i++) {
-        final key = ValueKey<String>('heatmap_cell_$i');
-        if (find.byKey(key).evaluate().isNotEmpty) {
-          cellCount++;
-        }
-      }
-      expect(cellCount, 112);
+      // 热力图格子已无 heatmap_cell_i key，按范围内格子（GestureDetector）计数
+      final cells = find.descendant(
+        of: find.byType(ShootingCalendarHeatmap),
+        matching: find.byType(GestureDetector),
+      );
+      expect(cells, findsNWidgets(112));
     });
 
     testWidgets('renders without FlutterError across 8 themes', (tester) async {
@@ -212,6 +211,7 @@ Future<void> _onCreate(Database db, int version) async {
     Tables.colUpdatedAt: DateTime.now().millisecondsSinceEpoch,
   });
   await db.execute(ChallengeHistoryTable.createSql);
+  await db.execute(XpEventsTable.createSql);
   await db.execute('''
     CREATE TABLE ${Tables.galleryItems} (
       ${Tables.colId} TEXT PRIMARY KEY,

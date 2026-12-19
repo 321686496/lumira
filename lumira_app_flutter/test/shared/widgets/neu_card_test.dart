@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lumira_app_flutter/core/theme/theme_controller.dart';
 import 'package:lumira_app_flutter/core/theme/theme_tokens.dart';
 import 'package:lumira_app_flutter/shared/widgets/cards/neu_card.dart';
+import 'package:lumira_app_flutter/shared/widgets/common/glass_surface.dart';
 import 'package:lumira_app_flutter/shared/widgets/lumira/lumira.dart';
 import 'package:lumira_app_flutter/shared/widgets/nav/lumira_nav.dart';
 import 'package:lumira_app_flutter/shared/widgets/tabbar/floating_tabbar.dart';
@@ -72,15 +73,17 @@ void main() {
       expect(decoration.border, isNotNull);
     });
 
-    testWidgets('glass style wraps in BackdropFilter', (tester) async {
+    testWidgets('glass style renders via GlassSurface with ClipRRect', (tester) async {
       await tester.pumpWidget(wrapWithTheme(
         const NeuCard(child: Text('hello')),
         style: UIStyle.glass,
       ));
 
-      // glass 风格用 ClipRRect + BackdropFilter 包裹
-      expect(find.byType(BackdropFilter), findsOneWidget);
+      // glass 风格改由共享 GlassSurface 渲染（半透明主题磨砂填充 + 高光 + 描边），
+      // 默认不使用 BackdropFilter（无法跨 RepaintBoundary 采样背景）。
+      expect(find.byType(GlassSurface), findsOneWidget);
       expect(find.byType(ClipRRect), findsWidgets);
+      expect(find.byType(BackdropFilter), findsNothing);
     });
 
     testWidgets('female style uses multiGradient with linear gradient', (tester) async {

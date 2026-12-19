@@ -45,6 +45,17 @@ void main() {
     await dao.upsert('template', 'A');
     await dao.upsert('template', 'B');
     await dao.upsert('template', 'C');
+    // SQLite 归并的 last_searched_at 仅毫秒精度，连续写入可能同毫秒并列；
+    // 显式写入不同时间戳，保证倒序断言确定性。
+    await db.update(SearchHistoryTable.name,
+        {SearchHistoryTable.colLastSearchedAt: 1000},
+        where: '${SearchHistoryTable.colKeyword} = ?', whereArgs: ['A']);
+    await db.update(SearchHistoryTable.name,
+        {SearchHistoryTable.colLastSearchedAt: 2000},
+        where: '${SearchHistoryTable.colKeyword} = ?', whereArgs: ['B']);
+    await db.update(SearchHistoryTable.name,
+        {SearchHistoryTable.colLastSearchedAt: 3000},
+        where: '${SearchHistoryTable.colKeyword} = ?', whereArgs: ['C']);
     final rows = await dao.recent('template', limit: 2);
     expect(rows.map((e) => e.keyword).toList(), ['C', 'B']);
   });

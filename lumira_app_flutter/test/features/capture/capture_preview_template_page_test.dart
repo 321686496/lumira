@@ -106,6 +106,16 @@ void main() {
     }
   }
 
+  /// 预览页顶栏已精简为返回箭头作为「同步到编辑器」入口。
+  Future<void> tapSyncBack(WidgetTester tester) async {
+    final backBtn = find.descendant(
+      of: find.byType(CaptureNav),
+      matching: find.byIcon(Icons.arrow_back_ios_new),
+    );
+    expect(backBtn, findsOneWidget);
+    await tester.tap(backBtn);
+  }
+
   void setLargeViewport(WidgetTester tester) {
     tester.binding.window.physicalSizeTestValue = const Size(800, 2400);
     tester.binding.window.devicePixelRatioTestValue = 1.0;
@@ -280,7 +290,7 @@ void main() {
       expect(find.text('滤镜'), findsOneWidget);
     });
 
-    testWidgets('renders 同步到编辑器 confirm capsule', (tester) async {
+    testWidgets('renders nav back arrow that syncs to editor', (tester) async {
       setLargeViewport(tester);
       await tester.pumpWidget(wrap(
         themeKey: ThemeKey.warmWhite,
@@ -289,7 +299,11 @@ void main() {
       ));
       await settleOrPump(tester, UIStyle.neumorphic);
 
-      expect(find.text('同步到编辑器'), findsOneWidget);
+      final backBtn = find.descendant(
+        of: find.byType(CaptureNav),
+        matching: find.byIcon(Icons.arrow_back_ios_new),
+      );
+      expect(backBtn, findsOneWidget);
     });
   });
 
@@ -399,7 +413,7 @@ void main() {
         camera: editable.camera.copyWith(exposureCompensation: 1.0),
       );
 
-      await tester.tap(find.text('同步到编辑器'));
+      await tapSyncBack(tester);
       await settleOrPump(tester, UIStyle.neumorphic);
 
       // 已 pop：回到 home
@@ -426,7 +440,7 @@ void main() {
       // 模拟用户在预览页切换比例（写 aspectRatioProvider，与 CaptureTopPillBar 一致）
       container.read(CaptureState.aspectRatioProvider.notifier).state = '1:1';
 
-      await tester.tap(find.text('同步到编辑器'));
+      await tapSyncBack(tester);
       await settleOrPump(tester, UIStyle.neumorphic);
       expect(find.byType(CapturePreviewTemplatePage), findsNothing);
 
@@ -444,7 +458,7 @@ void main() {
           .read(CaptureState.flashModeProvider.notifier)
           .state = CaptureFlashMode.torch;
 
-      await tester.tap(find.text('同步到编辑器'));
+      await tapSyncBack(tester);
       await settleOrPump(tester, UIStyle.neumorphic);
 
       final merged = container.read(previewEditorFormProvider);
@@ -462,7 +476,7 @@ void main() {
         temperatureK: 6500,
       );
 
-      await tester.tap(find.text('同步到编辑器'));
+      await tapSyncBack(tester);
       await settleOrPump(tester, UIStyle.neumorphic);
 
       final merged = container.read(previewEditorFormProvider);
@@ -481,7 +495,7 @@ void main() {
           .read(CaptureState.fillLightIntensityProvider.notifier)
           .state = 1.0;
 
-      await tester.tap(find.text('同步到编辑器'));
+      await tapSyncBack(tester);
       await settleOrPump(tester, UIStyle.neumorphic);
 
       final merged = container.read(previewEditorFormProvider);
@@ -500,7 +514,7 @@ void main() {
       await settleOrPump(tester, UIStyle.neumorphic);
       expect(container.read(CaptureState.cameraFacingProvider), 'front');
 
-      await tester.tap(find.text('同步到编辑器'));
+      await tapSyncBack(tester);
       await settleOrPump(tester, UIStyle.neumorphic);
 
       final merged = container.read(previewEditorFormProvider);
@@ -513,7 +527,7 @@ void main() {
       final container = await openPreviewAndGetContainer(tester);
 
       // 不做任何调整直接同步：比例/闪光/白平衡应保持表单原值
-      await tester.tap(find.text('同步到编辑器'));
+      await tapSyncBack(tester);
       await settleOrPump(tester, UIStyle.neumorphic);
 
       final merged = container.read(previewEditorFormProvider);
@@ -553,7 +567,12 @@ void main() {
 
         expect(find.text('模板拍摄'), findsOneWidget,
             reason: 'theme=${combo.theme}, style=${combo.style}');
-        expect(find.text('同步到编辑器'), findsOneWidget,
+        expect(
+            find.descendant(
+              of: find.byType(CaptureNav),
+              matching: find.byIcon(Icons.arrow_back_ios_new),
+            ),
+            findsOneWidget,
             reason: 'theme=${combo.theme}, style=${combo.style}');
         await tester.pumpWidget(const SizedBox.shrink());
       }

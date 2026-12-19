@@ -378,11 +378,10 @@ void main() {
       expect(find.text('短简介'), findsOneWidget);
       expect(find.text('一句话介绍（推荐 ≤20 字）'), findsOneWidget);
 
-      // 三级级联下拉：大类/风格/子风格（Phase 2 已收敛，移除四级"方法"）
+      // 四级级联下拉：大类/风格/子风格/方法（方法级联自子风格）
       expect(find.text('风格'), findsWidgets);
       expect(find.text('子风格'), findsOneWidget);
-      // 四级"方法"下拉已不再渲染（分类收敛为三级）
-      expect(find.text('方法'), findsNothing);
+      expect(find.text('方法'), findsOneWidget);
 
       // ambience chips
       expect(find.text('适用季节/天气/时段'), findsOneWidget);
@@ -618,14 +617,21 @@ void main() {
       await settleOrPump(tester, UIStyle.neumorphic);
       await switchTab(tester, UIStyle.neumorphic, '封面与剪影');
 
-      // 默认 source=builtin，显示 '选择剪影' 标签 + 5 个 thumbnail
+      // 默认 source=builtin，显示 '选择剪影' 标签 + 内置剪影缩略图（'none' + 12 个 key）
       expect(find.text('选择剪影'), findsOneWidget);
-      // 5 个 key 文本：none / standing-profile / sitting-cafe / walking-street / soft-portrait
-      expect(find.text('none'), findsOneWidget);
-      expect(find.text('standing-profile'), findsOneWidget);
-      expect(find.text('sitting-cafe'), findsOneWidget);
-      expect(find.text('walking-street'), findsOneWidget);
-      expect(find.text('soft-portrait'), findsOneWidget);
+      // 缩略图标签为中文友好名，'none' 显示为 '无'
+      expect(find.text('无'), findsOneWidget);
+      expect(find.text('站立侧影'), findsOneWidget);
+      expect(find.text('坐姿咖啡'), findsOneWidget);
+      expect(find.text('街拍行走'), findsOneWidget);
+      expect(find.text('柔和肖像'), findsOneWidget);
+      // 不再直接暴露内部 key
+      expect(find.text('standing-profile'), findsNothing);
+      expect(find.text('none'), findsNothing);
+      // 横向滚动后可到达列表末尾的最后一个内置剪影
+      await tester.drag(find.text('无'), const Offset(-900, 0));
+      await settleOrPump(tester, UIStyle.neumorphic);
+      expect(find.text('静物桌面'), findsOneWidget);
     });
 
     testWidgets('switching to image source shows 选择图片 button', (tester) async {
@@ -763,9 +769,9 @@ void main() {
       await tester.tap(isoManualText);
       await settleOrPump(tester, UIStyle.neumorphic);
 
-      // 验证：'手动' pill 已激活：文字颜色 = textInverse（与 tokens.brand 形成对比）
+      // 验证：'手动' pill 已激活：新拟态凹陷选中态文字颜色 = brandText
       final manualTextAfter = tester.widget<Text>(isoManualText);
-      expect(manualTextAfter.style?.color, equals(tokens.textInverse));
+      expect(manualTextAfter.style?.color, equals(tokens.brandText));
     });
   });
 
@@ -1155,10 +1161,12 @@ Future<void> _onCreate(Database db, int version) async {
       ${Tables.colIsBuiltin} INTEGER NOT NULL DEFAULT 0,
       ${Tables.colIsRecommended} INTEGER NOT NULL DEFAULT 0,
       ${Tables.colSource} TEXT NOT NULL DEFAULT 'builtin',
+      ${Tables.colTemplateGender} TEXT NOT NULL DEFAULT 'unisex',
       ${Tables.colCreatedAt} INTEGER NOT NULL,
       ${Tables.colUpdatedAt} INTEGER NOT NULL
     )
   ''');
+  await db.execute(TemplatesDraftsTable.createSql);
   await db.execute('''
     CREATE TABLE ${Tables.templateCategories} (
       ${Tables.colId} INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1167,6 +1175,7 @@ Future<void> _onCreate(Database db, int version) async {
       ${Tables.colParentKey} TEXT,
       ${Tables.colLevel} INTEGER NOT NULL DEFAULT 1,
       ${Tables.colIconUrl} TEXT NOT NULL DEFAULT '',
+      ${Tables.colDescription} TEXT NOT NULL DEFAULT '',
       ${Tables.colSortOrder} INTEGER NOT NULL DEFAULT 0,
       ${Tables.colIsSystem} INTEGER NOT NULL DEFAULT 0,
       ${Tables.colIsActive} INTEGER NOT NULL DEFAULT 1,

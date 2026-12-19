@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:lumira_app_flutter/core/db/tables.dart';
 import 'package:lumira_app_flutter/core/db/seeders/builtin_data_seeder.dart';
+import 'package:lumira_app_flutter/features/capture/data/scene_presets_data.dart';
 
 void main() {
   late Database db;
@@ -24,12 +25,12 @@ void main() {
   // 改为 TemplateRegistry.allTemplates。Phase 5 将内置模板按子风格归并为套，
   // 现为 69 套（56 免费 + 13 付费），每套含 poses[]/images[]。
   // 测试计数已按 TemplateRegistry 实际数据调整。
-  test('seedAll returns true and inserts 7 scenes', () async {
+  test('seedAll returns true and inserts all builtin scenes', () async {
     final inserted = await BuiltinDataSeeder.seedAll(db);
     expect(inserted, isTrue);
 
     final scenes = await db.query(Tables.scenes);
-    expect(scenes.length, 7);
+    expect(scenes.length, ScenePresetsData.allScenePresets.length);
     // 全部标记为 system creator
     expect(scenes.every((s) => s[Tables.colCreator] == 'system'), isTrue);
   });
@@ -187,6 +188,7 @@ Future<void> _onCreate(Database db, int version) async {
       ${Tables.colIsBuiltin} INTEGER NOT NULL DEFAULT 0,
       ${Tables.colIsRecommended} INTEGER NOT NULL DEFAULT 0,
       ${Tables.colSource} TEXT NOT NULL DEFAULT 'builtin',
+      ${Tables.colTemplateGender} TEXT NOT NULL DEFAULT 'unisex',
       ${Tables.colCreatedAt} INTEGER NOT NULL,
       ${Tables.colUpdatedAt} INTEGER NOT NULL
     )

@@ -809,9 +809,10 @@ class _CapturePreviewPageState extends ConsumerState<CapturePreviewPage> {
     final tokens = ref.read(themeTokensProvider);
     await showLumiraBottomSheet<void>(
       context: context,
-      builder: (ctx) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
+      builder: (ctx) => SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
           _ShareOption(
             icon: Icons.save_alt,
             text: '保存到系统相册',
@@ -865,8 +866,9 @@ class _CapturePreviewPageState extends ConsumerState<CapturePreviewPage> {
             tokens: tokens,
             onTap: () => Navigator.of(ctx).pop(),
           ),
-          const SizedBox(height: 8),
-        ],
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
     );
   }

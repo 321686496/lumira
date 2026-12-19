@@ -83,7 +83,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除照片'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('删除'));
     await tester.runAsync(() async {

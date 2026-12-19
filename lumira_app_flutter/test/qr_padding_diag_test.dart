@@ -66,6 +66,10 @@ Future<void> _capture(WidgetTester tester, Widget widget, String name,
 
 void main() {
   testWidgets('对比 PosterQr 在 40/50/54px 下默认 padding vs 零 padding 的渲染差异', (tester) async {
+    // 默认 800x600 测试画布会人为压缩整卡高度导致 RenderFlex overflow；
+    // 诊断截图需要足够大的无约束画布。
+    await tester.binding.setSurfaceSize(const Size(1200, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final record = _makeRecord();
     final data = TemplateShareCode.buildPosterQrData(record);
     // ignore: avoid_print

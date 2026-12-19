@@ -118,34 +118,44 @@ void main() {
       expect(find.widgetWithText(LumiraNav, '解锁模板'), findsOneWidget);
     });
 
-    testWidgets('renders preview card with title 日系胶片 · 精选模板',
-        (tester) async {
+    testWidgets('renders preview card with real template title', (tester) async {
       setLargeViewport(tester);
       await tester.pumpWidget(
-          wrap(themeKey: ThemeKey.warmWhite, uiStyle: UIStyle.neumorphic));
+          wrap(
+              themeKey: ThemeKey.warmWhite,
+              uiStyle: UIStyle.neumorphic,
+              templateId: 'fresh_green_portrait'));
       await settleOrPump(tester, UIStyle.neumorphic);
 
-      expect(find.text('日系胶片 · 精选模板'), findsOneWidget);
+      expect(find.text('清新绿意全身人像'), findsOneWidget);
     });
 
     testWidgets('renders preview desc', (tester) async {
       setLargeViewport(tester);
       await tester.pumpWidget(
-          wrap(themeKey: ThemeKey.warmWhite, uiStyle: UIStyle.neumorphic));
+          wrap(
+              themeKey: ThemeKey.warmWhite,
+              uiStyle: UIStyle.neumorphic,
+              templateId: 'fresh_green_portrait'));
       await settleOrPump(tester, UIStyle.neumorphic);
 
-      expect(find.text('包含 12 级胶片颗粒 · 暖调偏移 · 柔光晕影'), findsOneWidget);
+      expect(
+          find.text('林间碎金洒落，裙摆轻扬，捕捉那一抹松弛治愈的森系氧气感🌿✨'),
+          findsOneWidget);
     });
 
     testWidgets('renders 3 preview tags', (tester) async {
       setLargeViewport(tester);
       await tester.pumpWidget(
-          wrap(themeKey: ThemeKey.warmWhite, uiStyle: UIStyle.neumorphic));
+          wrap(
+              themeKey: ThemeKey.warmWhite,
+              uiStyle: UIStyle.neumorphic,
+              templateId: 'fresh_green_portrait'));
       await settleOrPump(tester, UIStyle.neumorphic);
 
-      expect(find.text('胶片'), findsOneWidget);
-      expect(find.text('日系'), findsOneWidget);
       expect(find.text('人像'), findsOneWidget);
+      expect(find.text('森系'), findsOneWidget);
+      expect(find.text('露营'), findsOneWidget);
     });
 
     testWidgets('renders lock badge in locked state', (tester) async {
@@ -322,7 +332,7 @@ void main() {
 
       // success card 内容
       expect(find.text('解锁成功'), findsAtLeastNWidgets(1));
-      expect(find.text('日系胶片 · 精选模板已永久解锁'), findsOneWidget);
+      expect(find.text('咖啡馆人像已永久解锁'), findsOneWidget);
       expect(find.text('开始使用'), findsOneWidget);
     });
 

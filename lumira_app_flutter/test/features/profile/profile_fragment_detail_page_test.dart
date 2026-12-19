@@ -31,14 +31,14 @@ void main() {
     await tester.tap(shareButtons.first);
     await tester.pumpAndSettle();
 
-    // 验证「选择分享卡片」面板出现，含三套布局
-    expect(find.text('选择分享卡片'), findsOneWidget);
-    expect(find.text('等高画廊带'), findsOneWidget);
-    expect(find.text('装裱衬纸'), findsOneWidget);
-    expect(find.text('收藏编号版'), findsOneWidget);
+    // 验证「选择分享海报」面板出现，含三套布局
+    expect(find.text('选择分享海报'), findsOneWidget);
+    expect(find.text('上情绪 · 中拼板 · 下进度'), findsOneWidget);
+    expect(find.text('居中留白 · 情绪金句'), findsOneWidget);
+    expect(find.text('暗底大牌 · 光从暗里来'), findsOneWidget);
 
-    // 选择「等高画廊带」，进入海报预览
-    await tester.tap(find.text('等高画廊带'));
+    // 选择第一套布局，进入海报预览
+    await tester.tap(find.text('上情绪 · 中拼板 · 下进度'));
     await tester.pumpAndSettle();
 
     // 验证 PosterGenerator 底部 Sheet 出现（包含「保存到相册」和「分享海报」按钮）

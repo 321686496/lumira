@@ -148,6 +148,10 @@ void main() {
         // 页面依赖 weeklyHistoryProvider（底层走挑战/图库 DAO），测试无 DB 时提供空历史
         weeklyHistoryProvider.overrideWith(
             (ref) async => <ChallengeHistoryRecord>[]),
+        // 详情页同时读取当日抽选挑战（用于奖励 XP / 完成态计算），测试中固定为当前题
+        dailyChallengeStateProvider.overrideWith((ref) async =>
+            DailyChallengeState.revealedState(
+                ChallengePool.byId('portrait_001')!)),
       ],
       child: MaterialApp.router(routerConfig: router),
     );
