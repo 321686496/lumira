@@ -5,6 +5,7 @@ import '../lib/core/theme/theme_tokens.dart';
 import '../lib/shared/widgets/effects/recessed_surface.dart';
 
 void main() {
+  const visual = bool.fromEnvironment('VISUAL_GOLDEN');
   testWidgets('recess debug probe', (tester) async {
     await tester.binding.setSurfaceSize(const Size(360, 520));
     final tokens = ThemeTokens.of(ThemeKey.warmWhite);
@@ -95,9 +96,13 @@ void main() {
         ),
       ),
     ));
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/recess_debug.png'),
-    );
+    if (visual) {
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/recess_debug.png'),
+      );
+    } else {
+      expect(tester.takeException(), isNull);
+    }
   });
 }

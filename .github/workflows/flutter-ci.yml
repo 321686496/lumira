@@ -65,7 +65,7 @@ jobs:
           path = os.path.join(os.environ.get('RUNNER_TEMP', ''), 'flutter_test.log')
           if not os.path.isfile(path):
               sys.exit(0)
-          tests, errors, failed = {}, {}, []
+          tests, errors, prints, failed = {}, {}, {}, []
           with open(path, encoding='utf-8', errors='replace') as f:
               for raw in f:
                   raw = raw.strip()
@@ -84,6 +84,11 @@ jobs:
                       msg = (evt.get('error') or '').strip()
                       if tid is not None and msg:
                           errors.setdefault(tid, []).append(msg)
+                  elif kind == 'print':
+                      tid = evt.get('testID')
+                      msg = (evt.get('message') or '').strip()
+                      if tid is not None and msg:
+                          prints.setdefault(tid, []).append(msg)
                   elif kind == 'testDone':
                       tid = evt.get('testID')
                       if evt.get('hidden'):
@@ -97,7 +102,22 @@ jobs:
           entries = []
           for tid in failed[:80]:
               name = clean((tests.get(tid) or {}).get('name') or f'test#{tid}')
-              first_err = clean(errors.get(tid, ['(无错误输出)'])[0])[:260]
+              err_all = errors.get(tid, [])
+              first_err = clean(err_all[0]) if err_all else '(无错误输出)'
+              generic = 'Test failed. See exception logs above' in first_err
+              non_generic = [clean(e) for e in err_all if 'Test failed. See exception logs above' not in e]
+              pr = prints.get(tid, [])
+              # Widget 测试的真实异常通常只出现在 print 事件（exception logs）里，
+              # 泛化 error 无法定位时，优先拼接非泛化错误 + 最后几条 print（跳过空行与分隔线）。
+              detail = ''
+              if non_generic:
+                  detail = non_generic[0]
+              elif pr:
+                  keep = [clean(p) for p in pr if p.strip() and not set(p.strip()) <= set('─-=─┌┐└┘│')]
+                  detail = ' | '.join(keep[-6:])
+              elif generic:
+                  detail = first_err
+              first_err = (detail or first_err)[:520]
               entries.append(f'{name} :: {first_err}')
           def emit(msg):
               msg = msg.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')

@@ -7,6 +7,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  // 诊断裁剪依赖此前生成的临时图（build 不入库），缺失时跳过避免污染 CI。
+  const inputPath = 'build/qr_card_diag/fullScreen_cards.png';
+  final hasInput = File(inputPath).existsSync();
   testWidgets('裁剪卡片行', (tester) async {
     final key = GlobalKey();
     await tester.pumpWidget(
@@ -16,7 +19,7 @@ void main() {
           body: RepaintBoundary(
             key: key,
             child: Image.file(
-              File('build/qr_card_diag/fullScreen_cards.png'),
+              File(inputPath),
               width: 1000,
               height: 352,
               fit: BoxFit.fill,
@@ -35,5 +38,6 @@ void main() {
       // ignore: avoid_print
       print('saved cards_row.png ${image.width}x${image.height}');
     });
-  });
+  // 注：Flutter 3.7 的 testWidgets skip 仅接受 bool?（不能传跳过原因字符串）。
+  }, skip: !hasInput);
 }

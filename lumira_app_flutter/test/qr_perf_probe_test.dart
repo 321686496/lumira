@@ -110,8 +110,13 @@ String? decodeLinear2x(img.Image image, {bool tryHarder = false}) {
 
 void main() {
   Directory(_outDir).createSync(recursive: true);
+  // 本文件是性能探针，依赖 qr_fix_verify_test 生成的 build 诊断图（不入库）。
+  // 图片缺失（CI 的干净工作区/并行加载时尚未生成）则跳过，避免跨文件竞态误报。
+  final hasImages = File('$_outDir/poster_qr_54_r36.png').existsSync() &&
+      File('$_outDir/pC_full_1080.png').existsSync();
+  const skipReason = '需先运行 qr_fix_verify_test 生成 build/qr_fix_verify 诊断图';
 
-  test('阈值二值化 + linear2x 方案验证', () {
+  test('阈值二值化 + linear2x 方案验证', skip: hasImages ? false : skipReason, () {
     final cap = File('$_outDir/poster_qr_54_r36.png').readAsBytesSync();
     final pC = File('$_outDir/pC_full_1080.png').readAsBytesSync();
 
@@ -198,7 +203,7 @@ void main() {
     }
   });
 
-  test('共享服务 decodeQrFromBytes 端到端耗时（用户真实体验路径）', () {
+  test('共享服务 decodeQrFromBytes 端到端耗时（用户真实体验路径）', skip: hasImages ? false : skipReason, () {
     final cap = File('$_outDir/poster_qr_54_r36.png').readAsBytesSync();
     final pC = File('$_outDir/pC_full_1080.png').readAsBytesSync();
     for (final entry in {'poster_qr(194px)': cap, 'pC_full(1080w)': pC}.entries) {

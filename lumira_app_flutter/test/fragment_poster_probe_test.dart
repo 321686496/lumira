@@ -47,6 +47,7 @@ String _pngUri(Color c) {
 }
 
 void main() {
+  const visual = bool.fromEnvironment('VISUAL_GOLDEN');
   final urls = [_pngUri(Color(0xFFD98D6A)), _pngUri(Color(0xFF6FA8B8)), _pngUri(Color(0xFF9C8F6B))];
 
   final fragment = FragmentItem(
@@ -84,10 +85,14 @@ void main() {
 
   testWidgets('fragment phase: capture editorials', (tester) async {
     await pumpPoster(tester, FragmentPosterLayout.editorial);
+    expect(tester.takeException(), isNull);
+    if (!visual) return;
     await expectLater(find.byKey(const Key('poster')), matchesGoldenFile('goldens/probe_editorial.png'));
     await pumpPoster(tester, FragmentPosterLayout.zen);
+    expect(tester.takeException(), isNull);
     await expectLater(find.byKey(const Key('poster')), matchesGoldenFile('goldens/probe_zen.png'));
     await pumpPoster(tester, FragmentPosterLayout.darkBloom);
+    expect(tester.takeException(), isNull);
     await expectLater(find.byKey(const Key('poster')), matchesGoldenFile('goldens/probe_dark.png'));
   });
 }
