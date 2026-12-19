@@ -339,6 +339,19 @@ jobs:
                           }
                         }
                       }
+                      # 精确匹配 /admin 与 /admin/：Next 构建产物会把根路径 redirect('/dashboard') 预渲染成
+                      # 缺少 basePath 且无 Location 头的 307；在 nginx 层统一跳转到 /admin/dashboard
+                      # （已登录则直达看板，未登录由 middleware 带 from 跳到 /admin/login）。
+                      # 用正则 location（不用 location = /admin）避免被上面清理历史 301 的规则误删。
+                      if (index(line, "return 302 /admin/dashboard;") > 0) has_dash=1
+                      if (!has_dash && line ~ /^[[:space:]]*location[[:space:]]+\/admin[[:space:]]*\{/) {
+                        match(line, /^[[:space:]]*/)
+                        ind=substr(line, 1, RLENGTH)
+                        print ind "location ~ ^/admin/?$ {"
+                        print ind "    return 302 /admin/dashboard;"
+                        print ind "}"
+                        has_dash=1
+                      }
                       print line
                     }
                   ' "$f" > /tmp/lumira-nginx.patch && sudo sh -c 'cat /tmp/lumira-nginx.patch > "$1"' sh "$f"; }; then
@@ -386,6 +399,8 @@ jobs:
                 echo "HOST_CONF=[$HOST_CONF] HOST_CONFD=[$HOST_CONFD]"
                 echo "REDIR_FILES=[$REDIR_FILES] FIX_OK=[${FIX_OK:-}] FIXED_BLOCKS=[${FIXED_BLOCKS:-}]"
                 echo "HTTP_CHAIN=[${HTTP_CHAIN:-}]"
+                echo "GIT_HEAD=[$(cd "$DEPLOY_PATH/repo" && git log --oneline -1 2>/dev/null || true)] TARGET=[${TARGET_SHA:0:8}] FALLBACK=[${GIT_FALLBACK:-}]"
+                echo "MW_NEW=[$(grep -c '根路径直接在此跳转' "$DEPLOY_PATH/repo/lumira-server/packages/admin/src/middleware.ts" 2>/dev/null || echo 0)]"
                 echo "--- active location/return/rewrite/includes ---"
                 sudo docker exec "$c" sh -c "grep -nE 'location|return|rewrite|proxy_pass|include' /etc/nginx/nginx.conf /etc/nginx/conf.d/*.conf 2>/dev/null | grep -iE 'admin|return|rewrite|include' | grep -ivE 'certificate|password|secret|token|authorization' | head -n 150" || true
                 echo "--- host nginx files with admin ---"
