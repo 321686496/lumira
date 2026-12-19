@@ -106,9 +106,14 @@ jobs:
           done
           # 默认远程（gitee）可能因仓库配额超限落后于 GitHub，缺少本次触发提交时回源 GitHub 公共仓库
           RESET_REF="$GIT_REMOTE/master"
+          GIT_FALLBACK="not-needed"
           if [ -n "${TARGET_SHA:-}" ] && ! git cat-file -e "${TARGET_SHA}^{commit}" 2>/dev/null; then
             echo "==> 默认远程缺少目标提交 ${TARGET_SHA:0:8}，尝试从 GitHub 公共仓库回源拉取..."
-            timeout 180 git fetch --no-tags https://github.com/321686496/lumira.git master || echo "==> 回源拉取失败，继续使用默认远程"
+            if timeout 240 git fetch --no-tags https://github.com/321686496/lumira.git master 2>/tmp/lumira-gh-fetch.err; then
+              GIT_FALLBACK="ok"
+            else
+              GIT_FALLBACK="fail($(tail -n 1 /tmp/lumira-gh-fetch.err 2>/dev/null | tr -d '\r\n' | cut -c1-160))"
+            fi
           fi
           if [ -n "${TARGET_SHA:-}" ] && git cat-file -e "${TARGET_SHA}^{commit}" 2>/dev/null; then
             RESET_REF="$TARGET_SHA"
@@ -116,6 +121,7 @@ jobs:
           git reset --hard "$RESET_REF"
           echo "当前代码版本："
           git log --oneline -1
+          echo "::notice title=deploy-commit::repo=$(git log --oneline -1); target=${TARGET_SHA:0:8}; fallback=[$GIT_FALLBACK]"
 
           echo "==> [2/4] 同步部署用 docker-compose 文件并构建 admin 镜像"
           sudo cp deploy/docker-compose.prod.yml $DEPLOY_PATH/docker-compose.prod.yml
@@ -162,6 +168,7 @@ jobs:
             exit 1
           fi
           echo "==> lumira-admin 容器 IP：$(sudo docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$ADMIN_CID" 2>/dev/null || echo unknown)"
+          echo "::notice title=admin-build::$(sudo docker inspect --format 'created={{.Created}}' "$ADMIN_CID" 2>/dev/null || true); build_id=$(sudo docker exec "$ADMIN_CID" cat /app/packages/admin/.next/BUILD_ID 2>/dev/null || true); mw_from=$(cd $DEPLOY_PATH/repo && grep -c '根路径直接在此跳转' lumira-server/packages/admin/src/middleware.ts 2>/dev/null || echo 0)"
           HEALTHY=0
           for i in $(seq 1 24); do
             HEALTH=$(sudo docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$ADMIN_CID" 2>/dev/null || echo "unknown")
