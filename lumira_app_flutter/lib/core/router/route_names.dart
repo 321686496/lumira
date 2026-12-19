@@ -45,6 +45,11 @@ class RouteNames {
   static const String galleryDiaryDay = '/gallery/diary/day';
   static const String galleryStats = '/gallery/stats';
   static const String galleryMonthlyDigest = '/gallery/monthly-digest';
+  // === 照片图组 ===
+  static const String photoGroups = '/photo-groups';
+  static const String photoGroupsEdit = '/photo-groups/edit';
+  static const String photoGroupsAdd = '/photo-groups/add';
+  static const String photoGroupsPreview = '/photo-groups/preview';
   static const String profileSettings = '/profile/settings';
   static const String profileEdit = '/profile/edit';
   static const String profileSettingsTheme = '/profile/settings/theme';
@@ -102,6 +107,10 @@ class RouteNames {
   static const String paramDate = 'date';
   static const String paramCheckinId = 'checkinId';
   static const String paramPhotoId = 'photoId';
+  // 照片图组 id（编辑/添加图片/预览页的 query 参数）
+  static const String paramGroupId = 'id';
+  // 拍摄/预览页透传的图组来源 id（拍摄完成后回填图组）
+  static const String paramPhotoGroupId = 'photoGroupId';
   // 「相册二次添加水印」应用模式：传递照片本地文件路径（避免路径中的 / 与 ? 破坏路由）
   static const String paramPhoto = 'photo';
   static const String paramCollectionId = 'collectionId';
@@ -130,6 +139,16 @@ class RouteNames {
   /// 构建 sceneId 查询参数 URL
   static String withSceneId(String path, String sceneId) {
     return '$path?$paramSceneId=$sceneId';
+  }
+
+  /// 构建图组 id 查询参数 URL（图组编辑 / 添加图片 / 预览页）
+  static String withGroupId(String path, String groupId) {
+    return '$path?$paramGroupId=${Uri.encodeQueryComponent(groupId)}';
+  }
+
+  /// 构建 photoGroupId 查询参数 URL（拍摄 / 拍摄预览页透传图组来源）
+  static String withPhotoGroupId(String path, String photoGroupId) {
+    return '$path?$paramPhotoGroupId=${Uri.encodeQueryComponent(photoGroupId)}';
   }
 
   /// 构建搜索页 URL（scope 决定默认搜索范围）
