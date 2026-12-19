@@ -662,12 +662,26 @@ jobs:
           IPA_PATH=$(ls ${{ env.WORKSPACE }}/build/ios/ipa/*.ipa | head -n1)
           echo "Uploading $IPA_PATH to App Store Connect..."
 
-          xcrun altool --upload-app \
+          set -o pipefail
+          UPLOAD_LOG="$RUNNER_TEMP/altool_upload.log"
+          if xcrun altool --upload-app \
             -f "$IPA_PATH" \
             -t ios \
             --apiKey "$APP_STORE_CONNECT_KEY_ID" \
             --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID" \
-            --verbose
+            --verbose > "$UPLOAD_LOG" 2>&1; then
+            tail -n 50 "$UPLOAD_LOG"
+          else
+            STATUS=$?
+            echo "===== altool 上传失败输出 ====="
+            tail -n 200 "$UPLOAD_LOG" || true
+            # 关键错误行发布为 annotation（无需登录即可通过 Check Runs API 读取）
+            grep -iE 'error|fail|invalid|denied|expired|revoked|unauthorized|forbidden|ITMS|exception' "$UPLOAD_LOG" \
+              | head -n 40 | while IFS= read -r line; do
+                echo "::error title=TestFlight upload::$line"
+              done || true
+            exit $STATUS
+          fi
 
       # --------------------------------------------------------------------------
       # 清理临时 keychain（始终执行）

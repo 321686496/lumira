@@ -5,10 +5,12 @@ on:
     branches: [master]
     paths:
       - 'lumira_app_flutter/**'
+      - '.github/workflows/flutter-ci.yml'
   pull_request:
     branches: [master]
     paths:
       - 'lumira_app_flutter/**'
+      - '.github/workflows/flutter-ci.yml'
 
 defaults:
   run:
@@ -45,5 +47,21 @@ jobs:
 
       - name: Test
         timeout-minutes: 15
-        # 单个用例 30s 兜底：避免真实 IO/引擎在 FakeAsync 区域挂起导致 job 跑到 6h 上限
-        run: flutter test --timeout 30s
+        shell: bash
+        # 单用例 120s 兜底：Linux runner 渲染 8 主题 × 4 风格等重用例比本地慢数倍，
+        # 30s 会误杀；真正的死循环由步骤级 timeout-minutes 拦截，避免 job 跑到 6h 上限。
+        run: |
+          set -o pipefail
+          flutter test --timeout 120s 2>&1 | tee "$RUNNER_TEMP/flutter_test.log"
+
+      - name: Publish failed test names
+        if: failure()
+        shell: bash
+        # 将失败用例名发布为 GitHub annotation（无需登录即可通过 Check Runs API 读取），
+        # 便于匿名环境快速定位失败用例。
+        run: |
+          LOG="$RUNNER_TEMP/flutter_test.log"
+          [ -f "$LOG" ] || exit 0
+          grep -E '\[E\]$|Test timed out|TimeoutException|Some tests failed' "$LOG" | head -n 80 | while IFS= read -r line; do
+            echo "::error title=Flutter test failure::$line"
+          done || true
