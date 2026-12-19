@@ -263,15 +263,15 @@ jobs:
               fi
               # 修复 /admin 重定向循环：Next.js 会把 /admin/ 308 到 /admin，而旧 nginx 配置
               # 又有 location = /admin { return 301 /admin/; }，两者互跳死循环。
-              # 处理：删除 location = /admin 精确块，并把 location /admin/ 放宽为 location /admin，
-              # 让 /admin 与 /admin/* 都直接代理到 lumira-admin:8888（沿用原有全部 proxy 设置）。
+              # 处理：删除 location = /admin 精确块（兼容单行/多行/带 ^~ 前缀等写法），
+              # 并把 /admin/ 前缀代理放宽为 /admin，让 /admin 与 /admin/* 都直接代理到 lumira-admin:8888。
               REDIR_FILES=""
               for p in "$HOST_CONF" "$HOST_CONFD"; do
                 if [ -n "$p" ] && [ -e "$p" ]; then
                   for f in $p; do
                     [ -f "$f" ] || continue
                     case "$f" in *.bak*) continue ;; esac
-                    if grep -qE 'location[[:space:]]*=[[:space:]]*/admin' "$f"; then
+                    if grep -qE '^[[:space:]]*location[[:space:]]*(=|\^~)?[[:space:]]*/admin([/[:space:]]|\{|$)|^[[:space:]]*return[[:space:]]+301[[:space:]]+[^;]*/admin/' "$f"; then
                       REDIR_FILES="$REDIR_FILES $f"
                     fi
                   done
@@ -280,14 +280,53 @@ jobs:
               if [ -n "${REDIR_FILES// /}" ]; then
                 FIX_OK=1
                 for f in $REDIR_FILES; do
-                  if ! { sudo cp -a "$f" "$f.bak-$BAK_SUFFIX" && sudo sed -e '/^[[:space:]]*location[[:space:]]*=[[:space:]]*\/admin[[:space:]]*{[[:space:]]*$/,/^[[:space:]]*}[[:space:]]*$/d' -e 's#^\([[:space:]]*location[[:space:]]*\)/admin/[[:space:]]*{#\1/admin {#' "$f" > /tmp/lumira-nginx.patch && sudo sh -c 'cat /tmp/lumira-nginx.patch > "$1"' sh "$f"; }; then
+                  WIDEN=1
+                  if grep -qE '^[[:space:]]*location[[:space:]]+(\^~[[:space:]]+)?/admin([[:space:]]|\{|$)' "$f"; then
+                    WIDEN=0
+                  fi
+                  if ! { sudo cp -a "$f" "$f.bak-$BAK_SUFFIX" && sudo awk -v widen="$WIDEN" '
+                    {
+                      line=$0
+                      if (skip) {
+                        o=gsub(/\{/, "{", line); c=gsub(/\}/, "}", line)
+                        if (pending_open) {
+                          if (o > 0) { pending_open=0; braces=o-c; if (braces <= 0) { skip=0; braces=0 } }
+                        } else {
+                          braces += o - c
+                          if (braces <= 0) { skip=0; braces=0 }
+                        }
+                        next
+                      }
+                      if (line ~ /^[[:space:]]*location[[:space:]]*=[[:space:]]*\/admin([[:space:]]|\{|$)/) {
+                        o=gsub(/\{/, "{", line); c=gsub(/\}/, "}", line)
+                        if (o == 0 && c == 0) { skip=1; pending_open=1; braces=0 }
+                        else if (o > c) { skip=1; pending_open=0; braces=o-c }
+                        next
+                      }
+                      if (line !~ /^[[:space:]]*#/ && line ~ /return[[:space:]]+301[[:space:]]/ && index(line, "/admin/") > 0) {
+                        sub(/\/admin\/[[:space:]]*;/, "/admin/login;", line)
+                      }
+                      if (widen == 1) {
+                        idx=index(line, "/admin/")
+                        if (idx > 0) {
+                          prefix=substr(line, 1, idx-1)
+                          rest=substr(line, idx+7)
+                          if ((prefix ~ /^[[:space:]]*location[[:space:]]*$/ || prefix ~ /^[[:space:]]*location[[:space:]]+\^~[[:space:]]*$/) && rest ~ /^[[:space:]]*\{/) {
+                            line = prefix "/admin" rest
+                          }
+                        }
+                      }
+                      print line
+                    }
+                  ' "$f" > /tmp/lumira-nginx.patch && sudo sh -c 'cat /tmp/lumira-nginx.patch > "$1"' sh "$f"; }; then
                     FIX_OK=0
                   fi
                 done
                 if [ "$FIX_OK" -eq 1 ] && sudo docker exec "$c" nginx -t >/dev/null 2>&1; then
                   sudo docker exec "$c" nginx -s reload >/dev/null 2>&1 || true
-                  FIXED_BLOCKS=$(sudo docker exec "$c" sh -c "grep -rn -E 'location(\s*=\s*)?\s*/admin' /etc/nginx/nginx.conf /etc/nginx/conf.d/*.conf 2>/dev/null | head -n 8" || true)
-                  emit_notice "nginx-redirect-fixed" "$c reloaded; files=[$REDIR_FILES]; $FIXED_BLOCKS"
+                  FIXED_BLOCKS=$(sudo docker exec "$c" sh -c "grep -rn -E 'location([[:space:]]|.*)[=/^~ ]*.*/admin' /etc/nginx/nginx.conf /etc/nginx/conf.d/*.conf 2>/dev/null | head -n 10" || true)
+                  HTTP_CHAIN=$(curl -sS -o /dev/null -w '%{http_code} redirects=%{num_redirects} final=%{url_effective}' -L --max-redirs 5 --max-time 15 https://lumira.iwtle.top/admin/ 2>&1 || true)
+                  emit_notice "nginx-redirect-fixed" "$c reloaded; files=[$REDIR_FILES]; http=[$HTTP_CHAIN]; $FIXED_BLOCKS"
                 else
                   for f in $REDIR_FILES; do
                     sudo sh -c 'cat "$1.bak-$2" > "$1"' sh "$f" "$BAK_SUFFIX" >/dev/null 2>&1 || true
