@@ -88,6 +88,10 @@ String? decodeRobust(List<int> bytes) {
 }
 
 void main() {
+  // 诊断用例依赖 qr_fix_verify_test 生成的截图（build 不入库），缺失时跳过避免跨文件竞态。
+  final hasCapture = File('$_outDir/poster_qr_54_r36.png').existsSync();
+  const skipReason = '需先运行 qr_fix_verify_test 生成 build/qr_fix_verify 诊断图';
+
   test('多策略 + 最近邻放大能否解码失败的海报 QR', () {
     final data = TemplateShareCode.buildPosterQrData(_makeRecord());
     final bytes = File('$_outDir/poster_qr_54_r36.png').readAsBytesSync();
@@ -95,5 +99,5 @@ void main() {
     print('single decode=${decodeSingle(bytes) == null ? 'FAIL' : 'OK'}');
     // ignore: avoid_print
     print('robust decode=${decodeRobust(bytes) == null ? 'FAIL' : 'OK'}');
-  });
+  }, skip: hasCapture ? false : skipReason);
 }

@@ -171,6 +171,9 @@ String probeLinear(List<int> bytes) {
 
 void main() {
   Directory(_outDir).createSync(recursive: true);
+  // 末尾解码段依赖 qr_fix_verify_test 生成的截图（build 不入库），缺失时跳过避免跨文件竞态。
+  final hasCapture = File('$_outDir/poster_qr_54_r36.png').existsSync();
+  const skipReason = '需先运行 qr_fix_verify_test 生成 build/qr_fix_verify 诊断图';
 
   test('zxing2 编码→像素渲染→解码 回环诊断', () {
     final data = TemplateShareCode.buildPosterQrData(_makeRecord());
@@ -201,5 +204,5 @@ void main() {
     print('captured poster_qr single=${decodeSingle(cap) == null ? "FAIL" : "OK"} robust=${decodeRobust(cap) == null ? "FAIL" : "OK"} linearUpscale=${decodeLinearUpscale(cap) == null ? "FAIL" : "OK"}');
     // ignore: avoid_print
     print('probe => ${probeLinear(cap)}');
-  });
+  }, skip: hasCapture ? false : skipReason);
 }
