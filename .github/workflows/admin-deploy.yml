@@ -261,6 +261,40 @@ jobs:
               else
                 emit_notice "nginx-admin-skip" "$c 未发现 localhost:7002（conf=$HOST_CONF confd=$HOST_CONFD）; mounts=[$MOUNTS]"
               fi
+              # 修复 /admin 重定向循环：Next.js 会把 /admin/ 308 到 /admin，而旧 nginx 配置
+              # 又有 location = /admin { return 301 /admin/; }，两者互跳死循环。
+              # 处理：删除 location = /admin 精确块，并把 location /admin/ 放宽为 location /admin，
+              # 让 /admin 与 /admin/* 都直接代理到 lumira-admin:8888（沿用原有全部 proxy 设置）。
+              REDIR_FILES=""
+              for p in "$HOST_CONF" "$HOST_CONFD"; do
+                if [ -n "$p" ] && [ -e "$p" ]; then
+                  for f in $p; do
+                    [ -f "$f" ] || continue
+                    case "$f" in *.bak*) continue ;; esac
+                    if grep -qE 'location[[:space:]]*=[[:space:]]*/admin' "$f"; then
+                      REDIR_FILES="$REDIR_FILES $f"
+                    fi
+                  done
+                fi
+              done
+              if [ -n "${REDIR_FILES// /}" ]; then
+                FIX_OK=1
+                for f in $REDIR_FILES; do
+                  if ! { sudo cp -a "$f" "$f.bak-$BAK_SUFFIX" && sudo sed -e '/^[[:space:]]*location[[:space:]]*=[[:space:]]*\/admin[[:space:]]*{[[:space:]]*$/,/^[[:space:]]*}[[:space:]]*$/d' -e 's#^\([[:space:]]*location[[:space:]]*\)/admin/[[:space:]]*{#\1/admin {#' "$f" > /tmp/lumira-nginx.patch && sudo sh -c 'cat /tmp/lumira-nginx.patch > "$1"' sh "$f"; }; then
+                    FIX_OK=0
+                  fi
+                done
+                if [ "$FIX_OK" -eq 1 ] && sudo docker exec "$c" nginx -t >/dev/null 2>&1; then
+                  sudo docker exec "$c" nginx -s reload >/dev/null 2>&1 || true
+                  FIXED_BLOCKS=$(sudo docker exec "$c" sh -c "grep -rn -E 'location(\s*=\s*)?\s*/admin' /etc/nginx/nginx.conf /etc/nginx/conf.d/*.conf 2>/dev/null | head -n 8" || true)
+                  emit_notice "nginx-redirect-fixed" "$c reloaded; files=[$REDIR_FILES]; $FIXED_BLOCKS"
+                else
+                  for f in $REDIR_FILES; do
+                    sudo sh -c 'cat "$1.bak-$2" > "$1"' sh "$f" "$BAK_SUFFIX" >/dev/null 2>&1 || true
+                  done
+                  emit_notice "nginx-redirect-abort" "$c 校验失败已回滚; files=[$REDIR_FILES]"
+                fi
+              fi
               ERR=$(sudo docker logs --tail=40 "$c" 2>&1 | grep -iE '/admin|connect\(\)|upstream' | tail -n 8 || true)
               emit_notice "nginx-log" "$ERR"
               BLOCKS=$(sudo docker exec "$c" sh -c "grep -n -B 3 -A 16 'location = /admin' /etc/nginx/nginx.conf /etc/nginx/conf.d/*.conf 2>/dev/null | head -n 120" || true)

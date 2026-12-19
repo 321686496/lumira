@@ -99,7 +99,10 @@ server {
     # === Admin 后台（国内自托管站点，路径 /admin 标识）===
     # Next.js 以 basePath=/admin 构建，/admin 前缀必须原样透传给容器（不能剥掉）。
     # 放在 location / 之前，其余路径（/api、/uploads 等）仍走后端。
-    location /admin/ {
+    # 注意：不要额外写 "location = /admin { return 301 /admin/; }"。
+    # Next.js 默认无尾斜杠，会把 /admin/ 308 到 /admin，与 301 互相跳转形成死循环。
+    # 这里用前缀 location /admin 同时匹配 /admin、/admin/ 与 /admin/*。
+    location /admin {
         proxy_pass http://lumira_admin_upstream;
 
         proxy_set_header Host              $host;
@@ -115,11 +118,6 @@ server {
         proxy_send_timeout    300s;
         proxy_read_timeout    300s;
         proxy_buffering off;
-    }
-
-    # /admin 无尾斜杠时补斜杠（Next basePath 根路由会自己再跳 /admin/dashboard）
-    location = /admin {
-        return 301 /admin/;
     }
 
     # === 反向代理到后端容器 ===
