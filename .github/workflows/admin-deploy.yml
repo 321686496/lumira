@@ -220,19 +220,38 @@ jobs:
             msg="${msg//$'\n'/'%0A'}"
             echo "::notice title=$title::$(printf '%s' "$msg" | cut -c1-6000)"
           }
-          echo "==> [诊断] lumira-admin 网络与上游连通性"
-          emit_notice "admin-net" "$(sudo docker inspect --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}={{$v.IPAddress}} {{end}}' "$ADMIN_CID" 2>/dev/null || echo unknown)"
+          echo "==> [诊断] 上游连通性与边缘 nginx /admin 配置"
           NODE_TEST=$(sudo $COMPOSE_CMD -f docker-compose.prod.yml --env-file .env exec -T lumira-backend node -e "const http=require('http');const q=http.get('http://lumira-admin:8888/admin/login',r=>{console.log('admin-from-backend status='+r.statusCode);r.resume();});q.on('error',e=>console.log('admin-from-backend ERR '+e.message));q.setTimeout(8000,()=>{console.log('admin-from-backend TIMEOUT');q.destroy();});" < /dev/null 2>&1 || true)
           emit_notice "admin-net-test" "$(printf '%s' "$NODE_TEST" | grep -E 'admin-from-backend' | head -n 3 || true)"
+          # 历史边缘 nginx 配置把 /admin/ 代理到 localhost:7002（该容器内并无此服务 → 502），
+          # 这里检测到旧上游时自动改为 lumira-admin:8888（带备份，nginx -t 失败自动回滚）。
+          BAK_SUFFIX=$(date +%Y%m%d%H%M%S)
           for c in $NGINX_NAMES; do
             if sudo docker exec "$c" nginx -t >/dev/null 2>&1; then
-              NET_NAMES=$(sudo docker inspect --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$c" 2>/dev/null || echo unknown)
-              emit_notice "nginx-container" "$c nets=[$NET_NAMES]"
-              ADMIN_CFG=$(sudo docker exec "$c" nginx -T 2>/dev/null | grep -n -A 30 -E 'location /admin/?[[:space:]]*\{|location /admin/api' | head -n 80 || true)
-              emit_notice "nginx-admin-cfg" "$ADMIN_CFG"
-              UP_CFG=$(sudo docker exec "$c" nginx -T 2>/dev/null | grep -n -A 6 -E 'upstream ' | head -n 60 || true)
-              emit_notice "nginx-upstreams" "$UP_CFG"
-              ERR=$(sudo docker logs --tail=150 "$c" 2>&1 | grep -iE '/admin|connect\(\)|upstream' | tail -n 15 || true)
+              MOUNTS=$(sudo docker inspect --format '{{range .Mounts}}{{.Source}}->{{.Destination}} {{end}}' "$c" 2>/dev/null || true)
+              OLD_FILES=$(sudo docker exec "$c" sh -c "grep -rl 'proxy_pass http://localhost:7002' /etc/nginx 2>/dev/null || true")
+              if [ -n "$OLD_FILES" ]; then
+                PATCH_OK=1
+                for f in $OLD_FILES; do
+                  if ! PATCH_OUT=$(sudo docker exec "$c" sh -c 'f="$1"; cp -a "$f" "$f.bak-$2" && sed -i "s#proxy_pass http://localhost:7002;#proxy_pass http://lumira-admin:8888;#" "$f"' sh "$f" "$BAK_SUFFIX" 2>&1); then
+                    PATCH_OK=0
+                    emit_notice "nginx-patch-fail" "file=$f; mounts=[$MOUNTS]; out=$PATCH_OUT"
+                  fi
+                done
+                if [ "$PATCH_OK" -eq 1 ] && sudo docker exec "$c" nginx -t >/dev/null 2>&1; then
+                  sudo docker exec "$c" nginx -s reload >/dev/null 2>&1 || true
+                  NEW_CFG=$(sudo docker exec "$c" sh -c "grep -rn 'proxy_pass http://lumira-admin:8888' /etc/nginx | head -n 6" || true)
+                  emit_notice "nginx-admin-patched" "$c reloaded; $NEW_CFG"
+                else
+                  for f in $OLD_FILES; do
+                    sudo docker exec "$c" sh -c 'f="$1"; cp -a "$f.bak-$2" "$f"' sh "$f" "$BAK_SUFFIX" >/dev/null 2>&1 || true
+                  done
+                  emit_notice "nginx-patch-abort" "$c 配置校验失败已回滚; mounts=[$MOUNTS]"
+                fi
+              else
+                emit_notice "nginx-admin-skip" "$c 未发现 localhost:7002 上游; mounts=[$MOUNTS]"
+              fi
+              ERR=$(sudo docker logs --tail=40 "$c" 2>&1 | grep -iE '/admin|connect\(\)|upstream' | tail -n 8 || true)
               emit_notice "nginx-log" "$ERR"
             fi
           done
