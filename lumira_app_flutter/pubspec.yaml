@@ -1,7 +1,7 @@
 name: lumira_app_flutter
 description: 如画 Lumira - 摄影辅助应用（Flutter 版）
 publish_to: 'none'
-version: 1.1.0+1
+version: 1.1.1+1
 
 environment:
   # 调整：实际环境为 Harmony 兼容 Flutter 3.7.12 / Dart 2.19.6（brief 中 >=3.0.0 <4.0.0 不兼容）
