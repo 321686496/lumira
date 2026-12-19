@@ -172,24 +172,70 @@ jobs:
           fi
 
           # nginx 对 upstream 主机名只在启动时解析一次并缓存 IP；容器重建后 IP 漂移会导致 /admin 502，
-          # 部署成功后就地重载标准 nginx 容器刷新 DNS（best-effort，不影响部署结果）。
+          # 部署成功后就地重载 nginx 刷新 DNS（容器 + 宿主机两种部署形态都尝试，best-effort）。
           echo "==> 重载 nginx 刷新上游 DNS 缓存"
           RELOADED=0
-          NGINX_NAMES=$(sudo docker ps --format '{{.Names}}' | grep -iE 'nginx|openresty' || true)
+          NGINX_NAMES=$( (sudo docker ps --format '{{.Names}}|{{.Image}}|{{.Ports}}' | grep -iE 'nginx|openresty|:443->' || true) | cut -d'|' -f1 | sort -u )
           for c in $NGINX_NAMES; do
             if sudo docker exec "$c" nginx -t >/dev/null 2>&1; then
               if sudo docker exec "$c" nginx -s reload >/dev/null 2>&1; then
-                echo "  - 已重载 $c"
+                echo "  - 已重载容器 $c"
                 RELOADED=$((RELOADED+1))
               else
-                echo "  - 重载 $c 失败（忽略，可手动 nginx -s reload）"
+                echo "  - 重载容器 $c 失败（忽略，可手动 nginx -s reload）"
               fi
             else
-              echo "  - 跳过 $c（非标准 nginx 主容器或 nginx -t 未通过）"
+              echo "  - 跳过容器 $c（非标准 nginx 主容器或 nginx -t 未通过）"
             fi
           done
+          HOST_NGINX=""
+          if command -v nginx >/dev/null 2>&1; then
+            HOST_NGINX=$(command -v nginx)
+          elif [ -x /usr/sbin/nginx ]; then
+            HOST_NGINX=/usr/sbin/nginx
+          fi
+          if [ -n "$HOST_NGINX" ]; then
+            if sudo "$HOST_NGINX" -t >/dev/null 2>&1; then
+              if sudo "$HOST_NGINX" -s reload >/dev/null 2>&1; then
+                echo "  - 已重载宿主机 nginx（$HOST_NGINX）"
+                RELOADED=$((RELOADED+1))
+              else
+                echo "  - 重载宿主机 nginx 失败（忽略）"
+              fi
+            else
+              echo "  - 跳过宿主机 nginx（nginx -t 未通过）"
+            fi
+          fi
           if [ "$RELOADED" -eq 0 ]; then
-            echo "::warning title=Nginx reload::未找到可重载的 nginx 容器，若 /admin 502 请手动执行 nginx -s reload"
+            echo "::warning title=Nginx reload::未找到可重载的 nginx（容器或宿主机），若 /admin 502 请手动 nginx -s reload"
+          fi
+
+          # 轻量诊断注解：便于在 GitHub Actions 注解中直接定位 502（不输出任何密钥内容）
+          echo "==> [诊断] lumira-admin 网络与上游连通性"
+          echo "::notice title=admin-net::$(sudo docker inspect --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}={{$v.IPAddress}} {{end}}' "$ADMIN_CID" 2>/dev/null || echo unknown)"
+          PS_OUT=$(sudo docker ps --format '{{.Names}}|{{.Image}}|{{.Ports}}' | grep -iE 'nginx|openresty|:443->' | head -n 10 || true)
+          printf '%s\n' "$PS_OUT" | while IFS= read -r line; do
+            [ -n "$line" ] && echo "::notice title=port-container::$(printf '%s' "$line" | cut -c1-400)"
+          done || true
+          NODE_TEST=$(sudo $COMPOSE_CMD -f docker-compose.prod.yml --env-file .env exec -T lumira-backend node -e "const http=require('http');const q=http.get('http://lumira-admin:8888/admin/login',r=>{console.log('admin-from-backend status='+r.statusCode);r.resume();});q.on('error',e=>console.log('admin-from-backend ERR '+e.message));q.setTimeout(8000,()=>{console.log('admin-from-backend TIMEOUT');q.destroy();});" 2>&1 || true)
+          echo "::notice title=admin-net-test::$(printf '%s' "$NODE_TEST" | tr '\r\n' '  ' | cut -c1-1000)"
+          for c in $NGINX_NAMES; do
+            if sudo docker exec "$c" nginx -t >/dev/null 2>&1; then
+              NET_NAMES=$(sudo docker inspect --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$c" 2>/dev/null || echo unknown)
+              echo "::notice title=nginx-container::$c nets=[$NET_NAMES]"
+              CFG_LINES=$(sudo docker exec "$c" nginx -T 2>/dev/null | grep -E 'upstream lumira_admin|lumira-admin|location /admin|proxy_pass http://lumira_admin' | head -n 12 || true)
+              printf '%s\n' "$CFG_LINES" | while IFS= read -r line; do
+                [ -n "$line" ] && echo "::notice title=nginx-cfg $c::$(printf '%s' "$line" | tr -s ' ' | cut -c1-400)"
+              done || true
+            fi
+          done
+          if [ -n "$HOST_NGINX" ]; then
+            LISTEN443=$(sudo ss -lntp 2>/dev/null | grep -E ':443\b' | head -n 3 || true)
+            echo "::notice title=host-443::$(printf '%s' "$LISTEN443" | tr '\r\n' '  ' | cut -c1-400)"
+            HCFG_LINES=$(sudo "$HOST_NGINX" -T 2>/dev/null | grep -E 'upstream lumira_admin|lumira-admin|location /admin|proxy_pass http://lumira_admin' | head -n 12 || true)
+            printf '%s\n' "$HCFG_LINES" | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::notice title=host-nginx-cfg::$(printf '%s' "$line" | tr -s ' ' | cut -c1-400)"
+            done || true
           fi
 
           echo "==> 部署完成：https://<域名>/admin/（lumira-admin 容器已 healthy）"
