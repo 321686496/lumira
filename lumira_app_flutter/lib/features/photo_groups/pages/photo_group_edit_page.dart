@@ -65,9 +65,19 @@ class _PhotoGroupEditPageState extends ConsumerState<PhotoGroupEditPage> {
     _contentFocus.removeListener(_onFocusChange);
     _tagsFocus.removeListener(_onFocusChange);
     final dao = _dao;
+    final groupId = widget.groupId;
     if (_dirty && dao != null) {
-      unawaited(_saveOnDispose(dao));
+      unawaited(_saveOnDispose(
+        dao,
+        groupId,
+        title: _titleController.text.trim(),
+        content: _contentController.text,
+        tags: _tagsController.text,
+      ));
     }
+    // 清理待保存标记：释放后不再允许在途保存的 finally 重入 _flushSave。
+    _dirty = false;
+    _pendingSave = false;
     _titleController.dispose();
     _contentController.dispose();
     _tagsController.dispose();
@@ -77,13 +87,19 @@ class _PhotoGroupEditPageState extends ConsumerState<PhotoGroupEditPage> {
     super.dispose();
   }
 
-  Future<void> _saveOnDispose(PhotoGroupsDao dao) async {
+  Future<void> _saveOnDispose(
+    PhotoGroupsDao dao,
+    String groupId, {
+    required String title,
+    required String content,
+    required String tags,
+  }) async {
     try {
       await dao.updateText(
-        widget.groupId,
-        title: _titleController.text.trim(),
-        content: _contentController.text,
-        tags: _tagsController.text,
+        groupId,
+        title: title,
+        content: content,
+        tags: tags,
       );
     } catch (_) {
       // 页面已销毁，忽略兜底保存失败
@@ -153,25 +169,31 @@ class _PhotoGroupEditPageState extends ConsumerState<PhotoGroupEditPage> {
       _pendingSave = true;
       return;
     }
+    // 在首个 await 前同步快照文本与 id，避免后续访问已释放的 controller / State。
+    final groupId = widget.groupId;
+    final title = _titleController.text.trim();
+    final content = _contentController.text;
+    final tags = _tagsController.text;
     _saving = true;
     _dirty = false;
     _pendingSave = false;
     try {
       await dao.updateText(
-        widget.groupId,
-        title: _titleController.text.trim(),
-        content: _contentController.text,
-        tags: _tagsController.text,
+        groupId,
+        title: title,
+        content: content,
+        tags: tags,
       );
       if (!mounted) return;
       ref.invalidate(photoGroupsListProvider);
-      ref.invalidate(photoGroupDetailProvider(widget.groupId));
+      ref.invalidate(photoGroupDetailProvider(groupId));
     } catch (e) {
+      if (!mounted) return;
       _dirty = true;
-      if (mounted) LumiraToast.show(context, '保存失败：$e');
+      LumiraToast.show(context, '保存失败：$e');
     } finally {
       _saving = false;
-      if (_pendingSave && _dirty) {
+      if (mounted && _pendingSave && _dirty) {
         _pendingSave = false;
         unawaited(_flushSave());
       }
@@ -199,6 +221,7 @@ class _PhotoGroupEditPageState extends ConsumerState<PhotoGroupEditPage> {
     );
     if (!mounted) return;
     await _load(showSpinner: false);
+    if (!mounted) return;
     ref.invalidate(photoGroupsListProvider);
     ref.invalidate(photoGroupDetailProvider(widget.groupId));
   }
@@ -234,9 +257,13 @@ class _PhotoGroupEditPageState extends ConsumerState<PhotoGroupEditPage> {
   }
 
   Future<void> _onReorder(int fromIndex, int toIndex) async {
+    final count = _photos.length;
+    if (fromIndex < 0 || fromIndex >= count) return;
+    if (toIndex < 0 || toIndex >= count) return;
     if (fromIndex == toIndex) return;
     final updated = List<GalleryItemRecord>.from(_photos);
     final moved = updated.removeAt(fromIndex);
+    // 槽位语义：移除源项后插入到目标项原位（可落到末位）。
     updated.insert(toIndex, moved);
     setState(() => _photos = updated);
     final dao = _dao;
@@ -456,7 +483,7 @@ class _PhotoGroupEditPageState extends ConsumerState<PhotoGroupEditPage> {
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
               color: Colors.black.withOpacity(0.55),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: radius,
             ),
             child: Text(
               '${index + 1}',
@@ -509,8 +536,8 @@ class _PhotoGroupEditPageState extends ConsumerState<PhotoGroupEditPage> {
     return DragTarget<int>(
       onWillAccept: (from) => from != null && from != index,
       onAccept: (from) {
-        final to = from < index ? index - 1 : index;
-        unawaited(_onReorder(from, to));
+        // 槽位语义：目标项在移除源项前位于 index，移除后 insert 到 index 即落位该槽。
+        unawaited(_onReorder(from, index));
       },
       builder: (_, candidate, __) {
         final hovering = candidate.isNotEmpty;
