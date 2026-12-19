@@ -224,16 +224,26 @@ jobs:
           NODE_TEST=$(sudo $COMPOSE_CMD -f docker-compose.prod.yml --env-file .env exec -T lumira-backend node -e "const http=require('http');const q=http.get('http://lumira-admin:8888/admin/login',r=>{console.log('admin-from-backend status='+r.statusCode);r.resume();});q.on('error',e=>console.log('admin-from-backend ERR '+e.message));q.setTimeout(8000,()=>{console.log('admin-from-backend TIMEOUT');q.destroy();});" < /dev/null 2>&1 || true)
           emit_notice "admin-net-test" "$(printf '%s' "$NODE_TEST" | grep -E 'admin-from-backend' | head -n 3 || true)"
           # 历史边缘 nginx 配置把 /admin/ 代理到 localhost:7002（该容器内并无此服务 → 502），
-          # 这里检测到旧上游时自动改为 lumira-admin:8888（带备份，nginx -t 失败自动回滚）。
+          # 这里检测到旧上游时自动改为 lumira-admin:8888。配置文件以单文件 bind mount 方式挂载，
+          # 必须改宿主机源文件并就地写回（cat > 保留 inode），不能容器内 sed -i（跨挂载点 rename 会失败）。
           BAK_SUFFIX=$(date +%Y%m%d%H%M%S)
           for c in $NGINX_NAMES; do
             if sudo docker exec "$c" nginx -t >/dev/null 2>&1; then
               MOUNTS=$(sudo docker inspect --format '{{range .Mounts}}{{.Source}}->{{.Destination}} {{end}}' "$c" 2>/dev/null || true)
-              OLD_FILES=$(sudo docker exec "$c" sh -c "grep -rl 'proxy_pass http://localhost:7002' /etc/nginx 2>/dev/null || true")
-              if [ -n "$OLD_FILES" ]; then
+              HOST_CONF=$(sudo docker inspect --format '{{range .Mounts}}{{if eq .Destination "/etc/nginx/nginx.conf"}}{{.Source}}{{end}}{{end}}' "$c" 2>/dev/null || true)
+              HOST_CONFD=$(sudo docker inspect --format '{{range .Mounts}}{{if eq .Destination "/etc/nginx/conf.d"}}{{.Source}}{{end}}{{end}}' "$c" 2>/dev/null || true)
+              OLD_FILES=""
+              for p in "$HOST_CONF" "$HOST_CONFD"; do
+                if [ -n "$p" ] && [ -e "$p" ]; then
+                  FOUND=$(sudo grep -rl 'proxy_pass http://localhost:7002' "$p" 2>/dev/null || true)
+                  OLD_FILES="$OLD_FILES $FOUND"
+                fi
+              done
+              if [ -n "${OLD_FILES// /}" ]; then
                 PATCH_OK=1
                 for f in $OLD_FILES; do
-                  if ! PATCH_OUT=$(sudo docker exec "$c" sh -c 'f="$1"; cp -a "$f" "$f.bak-$2" && sed -i "s#proxy_pass http://localhost:7002;#proxy_pass http://lumira-admin:8888;#" "$f"' sh "$f" "$BAK_SUFFIX" 2>&1); then
+                  sudo cp -a "$f" "$f.bak-$BAK_SUFFIX" || PATCH_OK=0
+                  if ! PATCH_OUT=$(sudo sh -c 'sed "s#proxy_pass http://localhost:7002;#proxy_pass http://lumira-admin:8888;#g" "$1" > /tmp/lumira-nginx.patch && cat /tmp/lumira-nginx.patch > "$1"' sh "$f" 2>&1); then
                     PATCH_OK=0
                     emit_notice "nginx-patch-fail" "file=$f; mounts=[$MOUNTS]; out=$PATCH_OUT"
                   fi
@@ -241,15 +251,15 @@ jobs:
                 if [ "$PATCH_OK" -eq 1 ] && sudo docker exec "$c" nginx -t >/dev/null 2>&1; then
                   sudo docker exec "$c" nginx -s reload >/dev/null 2>&1 || true
                   NEW_CFG=$(sudo docker exec "$c" sh -c "grep -rn 'proxy_pass http://lumira-admin:8888' /etc/nginx | head -n 6" || true)
-                  emit_notice "nginx-admin-patched" "$c reloaded; $NEW_CFG"
+                  emit_notice "nginx-admin-patched" "$c reloaded; files=[$OLD_FILES]; $NEW_CFG"
                 else
                   for f in $OLD_FILES; do
-                    sudo docker exec "$c" sh -c 'f="$1"; cp -a "$f.bak-$2" "$f"' sh "$f" "$BAK_SUFFIX" >/dev/null 2>&1 || true
+                    sudo sh -c 'cat "$1.bak-$2" > "$1"' sh "$f" "$BAK_SUFFIX" >/dev/null 2>&1 || true
                   done
-                  emit_notice "nginx-patch-abort" "$c 配置校验失败已回滚; mounts=[$MOUNTS]"
+                  emit_notice "nginx-patch-abort" "$c 配置校验失败已回滚; files=[$OLD_FILES]; mounts=[$MOUNTS]"
                 fi
               else
-                emit_notice "nginx-admin-skip" "$c 未发现 localhost:7002 上游; mounts=[$MOUNTS]"
+                emit_notice "nginx-admin-skip" "$c 未发现 localhost:7002（conf=$HOST_CONF confd=$HOST_CONFD）; mounts=[$MOUNTS]"
               fi
               ERR=$(sudo docker logs --tail=40 "$c" 2>&1 | grep -iE '/admin|connect\(\)|upstream' | tail -n 8 || true)
               emit_notice "nginx-log" "$ERR"
