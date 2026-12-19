@@ -35,6 +35,7 @@ class _PhotoGroupAddPhotosPageState
   final Set<String> _selectedIds = <String>{};
   bool _loading = true;
   bool _saving = false;
+  bool _openingCapture = false;
   String? _error;
 
   @override
@@ -89,24 +90,31 @@ class _PhotoGroupAddPhotosPageState
   }
 
   void _toggle(String photoId) {
-    if (_existingIds.contains(photoId) || _groupFull) return;
+    if (_saving || _existingIds.contains(photoId) || _groupFull) return;
     if (_selectedIds.contains(photoId)) {
       setState(() => _selectedIds.remove(photoId));
       return;
     }
-    if (_selectedIds.length >= _slots) {
-      LumiraToast.show(context, '最多还能选择 $_slots 张');
+    final remaining = _slots - _selectedIds.length;
+    if (remaining <= 0) {
+      LumiraToast.show(context, '已达到可选上限');
       return;
     }
     setState(() => _selectedIds.add(photoId));
   }
 
   Future<void> _openCapture() async {
-    await context.push(
-      RouteNames.withPhotoGroupId(RouteNames.capture, widget.groupId),
-    );
-    if (!mounted) return;
-    await _load(showSpinner: false);
+    if (_saving || _openingCapture || _groupFull) return;
+    _openingCapture = true;
+    try {
+      await context.push(
+        RouteNames.withPhotoGroupId(RouteNames.capture, widget.groupId),
+      );
+      if (!mounted) return;
+      await _load(showSpinner: false);
+    } finally {
+      _openingCapture = false;
+    }
   }
 
   Future<void> _confirm() async {
@@ -148,30 +156,35 @@ class _PhotoGroupAddPhotosPageState
         !_groupFull &&
         _selectedIds.isNotEmpty;
 
-    return Scaffold(
-      backgroundColor: tokens.canvas,
-      body: SafeArea(
-        child: Column(
-          children: [
-            LumiraNav(
-              title: '添加图片',
-              actions: [
-                LumiraButton(
-                  key: const ValueKey('photo_group_add_confirm_button'),
-                  variant: ButtonVariant.primary,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
+    return WillPopScope(
+      onWillPop: () async => !_saving,
+      child: Scaffold(
+        backgroundColor: tokens.canvas,
+        body: SafeArea(
+          child: Column(
+            children: [
+              LumiraNav(
+                title: '添加图片',
+                actions: [
+                  LumiraButton(
+                    key: const ValueKey('photo_group_add_confirm_button'),
+                    variant: ButtonVariant.primary,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    onPressed: canConfirm ? _confirm : null,
+                    child: Text(
+                      _selectedIds.isEmpty
+                          ? '确定'
+                          : '确定(${_selectedIds.length})',
+                    ),
                   ),
-                  onPressed: canConfirm ? _confirm : null,
-                  child: Text(
-                    _selectedIds.isEmpty ? '确定' : '确定(${_selectedIds.length})',
-                  ),
-                ),
-              ],
-            ),
-            Expanded(child: _buildBody(tokens, appTheme)),
-          ],
+                ],
+              ),
+              Expanded(child: _buildBody(tokens, appTheme)),
+            ],
+          ),
         ),
       ),
     );
@@ -249,7 +262,7 @@ class _PhotoGroupAddPhotosPageState
             key: const ValueKey('photo_group_add_capture_button'),
             variant: ButtonVariant.secondary,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            onPressed: _groupFull ? null : _openCapture,
+            onPressed: (_groupFull || _saving) ? null : _openCapture,
             child: const Text('拍摄新照片'),
           ),
         ],
@@ -263,7 +276,7 @@ class _PhotoGroupAddPhotosPageState
     AppThemeData appTheme,
   ) {
     final already = _existingIds.contains(photo.id);
-    final selectable = !already && !_groupFull;
+    final selectable = !already && !_groupFull && !_saving;
     final selected = _selectedIds.contains(photo.id);
     final radius = BorderRadius.circular(appTheme.inputRadius / 2);
 
