@@ -263,6 +263,8 @@ jobs:
               fi
               ERR=$(sudo docker logs --tail=40 "$c" 2>&1 | grep -iE '/admin|connect\(\)|upstream' | tail -n 8 || true)
               emit_notice "nginx-log" "$ERR"
+              BLOCKS=$(sudo docker exec "$c" sh -c "grep -n -B 3 -A 16 'location = /admin' /etc/nginx/nginx.conf /etc/nginx/conf.d/*.conf 2>/dev/null | head -n 120" || true)
+              emit_notice "admin-blocks" "$BLOCKS"
             fi
           done
 
