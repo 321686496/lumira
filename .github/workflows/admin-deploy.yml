@@ -148,9 +148,10 @@ jobs:
           ADMIN_CID=$(sudo $COMPOSE_CMD -f docker-compose.prod.yml ps -q lumira-admin)
           if [ -z "$ADMIN_CID" ]; then
             echo "::error::未找到 lumira-admin 容器，拉取日志："
-            $COMPOSE_CMD -f docker-compose.prod.yml logs --tail=80 lumira-admin
+            sudo $COMPOSE_CMD -f docker-compose.prod.yml logs --tail=80 lumira-admin || true
             exit 1
           fi
+          echo "==> lumira-admin 容器 IP：$(sudo docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$ADMIN_CID" 2>/dev/null || echo unknown)"
           HEALTHY=0
           for i in $(seq 1 24); do
             HEALTH=$(sudo docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$ADMIN_CID" 2>/dev/null || echo "unknown")
@@ -161,11 +162,35 @@ jobs:
             fi
             sleep 5
           done
-          $COMPOSE_CMD -f docker-compose.prod.yml logs --tail=20 lumira-admin
           if [ "$HEALTHY" -ne 1 ]; then
             echo "::error::lumira-admin 容器 120 秒内未进入 healthy 状态，最近日志："
-            $COMPOSE_CMD -f docker-compose.prod.yml logs --tail=80 lumira-admin
+            sudo $COMPOSE_CMD -f docker-compose.prod.yml logs --tail=80 lumira-admin 2>&1 | tail -n 15 | while IFS= read -r line; do
+              [ -n "$line" ] || continue
+              echo "::error title=admin log::$(printf '%s' "$line" | tr '\r\n' '  ' | cut -c1-4000)"
+            done || true
             exit 1
           fi
+
+          # nginx 对 upstream 主机名只在启动时解析一次并缓存 IP；容器重建后 IP 漂移会导致 /admin 502，
+          # 部署成功后就地重载标准 nginx 容器刷新 DNS（best-effort，不影响部署结果）。
+          echo "==> 重载 nginx 刷新上游 DNS 缓存"
+          RELOADED=0
+          NGINX_NAMES=$(sudo docker ps --format '{{.Names}}' | grep -iE 'nginx|openresty' || true)
+          for c in $NGINX_NAMES; do
+            if sudo docker exec "$c" nginx -t >/dev/null 2>&1; then
+              if sudo docker exec "$c" nginx -s reload >/dev/null 2>&1; then
+                echo "  - 已重载 $c"
+                RELOADED=$((RELOADED+1))
+              else
+                echo "  - 重载 $c 失败（忽略，可手动 nginx -s reload）"
+              fi
+            else
+              echo "  - 跳过 $c（非标准 nginx 主容器或 nginx -t 未通过）"
+            fi
+          done
+          if [ "$RELOADED" -eq 0 ]; then
+            echo "::warning title=Nginx reload::未找到可重载的 nginx 容器，若 /admin 502 请手动执行 nginx -s reload"
+          fi
+
           echo "==> 部署完成：https://<域名>/admin/（lumira-admin 容器已 healthy）"
           REMOTE_SCRIPT
