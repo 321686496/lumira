@@ -510,3 +510,52 @@ class TemplatesDraftsTable {
     )
   ''';
 }
+
+/// 照片图组主表（v61 迁移新增）。
+/// 图组为纯本地数据：title 标题（≤20 字）、content 正文、tags 原始话题串（空格分隔）。
+class PhotoGroupsTable {
+  PhotoGroupsTable._();
+
+  static const String name = 'photo_groups';
+  static const String colTitle = 'title';
+  static const String colContent = 'content';
+  static const String colTags = 'tags';
+
+  static const String createSql = '''
+    CREATE TABLE IF NOT EXISTS $name (
+      ${Tables.colId} TEXT PRIMARY KEY,
+      $colTitle TEXT NOT NULL DEFAULT '',
+      $colContent TEXT NOT NULL DEFAULT '',
+      $colTags TEXT NOT NULL DEFAULT '',
+      ${Tables.colCreatedAt} INTEGER NOT NULL,
+      ${Tables.colUpdatedAt} INTEGER NOT NULL
+    )
+  ''';
+
+  static const String indexSql =
+      'CREATE INDEX IF NOT EXISTS idx_photo_groups_updated_at ON $name (${Tables.colUpdatedAt} DESC)';
+}
+
+/// 照片图组-照片关联表（v61 迁移新增）。
+/// 以 gallery_items.id 软关联；相册照片被删除后 INNER JOIN 自然不可见。
+class PhotoGroupItemsTable {
+  PhotoGroupItemsTable._();
+
+  static const String name = 'photo_group_items';
+  static const String colGroupId = 'group_id';
+  static const String colGalleryItemId = 'gallery_item_id';
+
+  static const String createSql = '''
+    CREATE TABLE IF NOT EXISTS $name (
+      ${Tables.colId} TEXT PRIMARY KEY,
+      $colGroupId TEXT NOT NULL,
+      $colGalleryItemId TEXT NOT NULL,
+      ${Tables.colSortOrder} INTEGER NOT NULL DEFAULT 0,
+      ${Tables.colCreatedAt} INTEGER NOT NULL,
+      UNIQUE ($colGroupId, $colGalleryItemId)
+    )
+  ''';
+
+  static const String orderIndexSql =
+      'CREATE INDEX IF NOT EXISTS idx_photo_group_items_group_order ON $name ($colGroupId, ${Tables.colSortOrder})';
+}

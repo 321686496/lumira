@@ -34,7 +34,7 @@ import 'dao/templates_drafts_dao.dart';
 import '../../features/templates/recommend/user_interests.dart';
 
 const String _kDbName = 'lumira.db';
-const int _kDbVersion = 60;
+const int _kDbVersion = 61;
 
 /// 数据库 Provider
 /// 使用 sqflite 原生插件（CPF-Flutter 鸿蒙适配版）的 getDatabasesPath()
@@ -696,6 +696,16 @@ Future<void> _onCreate(Database db, int version) async {
     await db.execute(SearchHistoryTable.indexSql);
   } catch (e) {
     debugPrint('search_history table (onCreate) failed: $e');
+  }
+
+  // === v61: 照片图组 + 图组照片关联 ===
+  try {
+    await db.execute(PhotoGroupsTable.createSql);
+    await db.execute(PhotoGroupsTable.indexSql);
+    await db.execute(PhotoGroupItemsTable.createSql);
+    await db.execute(PhotoGroupItemsTable.orderIndexSql);
+  } catch (e) {
+    debugPrint('v61 create failed (silent fallback): $e');
   }
 
   // === 种子化预置数据（修复：fresh install 时不触发 _onUpgrade，需在 _onCreate 中显式调用 seeder） ===
@@ -1720,6 +1730,17 @@ Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
       );
     } catch (e) {
       debugPrint('v60 migration failed (silent fallback): $e');
+    }
+  }
+
+  if (oldVersion < 61) {
+    try {
+      await db.execute(PhotoGroupsTable.createSql);
+      await db.execute(PhotoGroupsTable.indexSql);
+      await db.execute(PhotoGroupItemsTable.createSql);
+      await db.execute(PhotoGroupItemsTable.orderIndexSql);
+    } catch (e) {
+      debugPrint('v61 migration failed (silent fallback): $e');
     }
   }
 }
