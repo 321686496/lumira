@@ -211,37 +211,31 @@ jobs:
           fi
           echo "::notice title=reload-summary::reloaded=$RELOADED containers=[$NGINX_NAMES] host_nginx=[$HOST_NGINX]"
 
-          # 轻量诊断注解：便于在 GitHub Actions 注解中直接定位 502（不输出任何密钥内容）
+          # 轻量诊断注解：便于通过 Actions 注解直接定位 502（不输出任何密钥内容）
+          # 合并为单条 notice（换行转 %0A），避免注解数量上限截断关键信息
+          emit_notice() {
+            local title="$1" msg
+            msg=$(printf '%s' "$2" | tr -d '\r')
+            msg="${msg//'%'/'%25'}"
+            msg="${msg//$'\n'/'%0A'}"
+            echo "::notice title=$title::$(printf '%s' "$msg" | cut -c1-6000)"
+          }
           echo "==> [诊断] lumira-admin 网络与上游连通性"
-          echo "::notice title=admin-net::$(sudo docker inspect --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}={{$v.IPAddress}} {{end}}' "$ADMIN_CID" 2>/dev/null || echo unknown)"
-          PS_OUT=$(sudo docker ps --format '{{.Names}}|{{.Image}}|{{.Ports}}' | grep -iE 'nginx|openresty|:443->' | head -n 10 || true)
-          printf '%s\n' "$PS_OUT" | while IFS= read -r line; do
-            [ -n "$line" ] && echo "::notice title=port-container::$(printf '%s' "$line" | cut -c1-400)"
-          done || true
+          emit_notice "admin-net" "$(sudo docker inspect --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}={{$v.IPAddress}} {{end}}' "$ADMIN_CID" 2>/dev/null || echo unknown)"
           NODE_TEST=$(sudo $COMPOSE_CMD -f docker-compose.prod.yml --env-file .env exec -T lumira-backend node -e "const http=require('http');const q=http.get('http://lumira-admin:8888/admin/login',r=>{console.log('admin-from-backend status='+r.statusCode);r.resume();});q.on('error',e=>console.log('admin-from-backend ERR '+e.message));q.setTimeout(8000,()=>{console.log('admin-from-backend TIMEOUT');q.destroy();});" < /dev/null 2>&1 || true)
-          echo "::notice title=admin-net-test::$(printf '%s' "$NODE_TEST" | tr '\r\n' '  ' | cut -c1-1000)"
+          emit_notice "admin-net-test" "$(printf '%s' "$NODE_TEST" | grep -E 'admin-from-backend' | head -n 3 || true)"
           for c in $NGINX_NAMES; do
             if sudo docker exec "$c" nginx -t >/dev/null 2>&1; then
               NET_NAMES=$(sudo docker inspect --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$c" 2>/dev/null || echo unknown)
-              echo "::notice title=nginx-container::$c nets=[$NET_NAMES]"
-              CFG_LINES=$(sudo docker exec "$c" nginx -T 2>/dev/null | grep -n -A 24 -E 'location /admin/?[[:space:]]*\{|location /admin/api|upstream ' | head -n 90 || true)
-              printf '%s\n' "$CFG_LINES" | while IFS= read -r line; do
-                [ -n "$line" ] && echo "::notice title=nginx-cfg $c::$(printf '%s' "$line" | tr -s ' ' | cut -c1-400)"
-              done || true
-              ERR_LINES=$(sudo docker logs --tail=80 "$c" 2>&1 | grep -iE 'admin|upstream|connect\(\)' | tail -n 12 || true)
-              printf '%s\n' "$ERR_LINES" | while IFS= read -r line; do
-                [ -n "$line" ] && echo "::notice title=nginx-log $c::$(printf '%s' "$line" | tr '\r\n' '  ' | cut -c1-400)"
-              done || true
+              emit_notice "nginx-container" "$c nets=[$NET_NAMES]"
+              ADMIN_CFG=$(sudo docker exec "$c" nginx -T 2>/dev/null | grep -n -A 30 -E 'location /admin/?[[:space:]]*\{|location /admin/api' | head -n 80 || true)
+              emit_notice "nginx-admin-cfg" "$ADMIN_CFG"
+              UP_CFG=$(sudo docker exec "$c" nginx -T 2>/dev/null | grep -n -A 6 -E 'upstream ' | head -n 60 || true)
+              emit_notice "nginx-upstreams" "$UP_CFG"
+              ERR=$(sudo docker logs --tail=150 "$c" 2>&1 | grep -iE '/admin|connect\(\)|upstream' | tail -n 15 || true)
+              emit_notice "nginx-log" "$ERR"
             fi
           done
-          if [ -n "$HOST_NGINX" ]; then
-            LISTEN443=$(sudo ss -lntp 2>/dev/null | grep -E ':443\b' | head -n 3 || true)
-            echo "::notice title=host-443::$(printf '%s' "$LISTEN443" | tr '\r\n' '  ' | cut -c1-400)"
-            HCFG_LINES=$(sudo "$HOST_NGINX" -T 2>/dev/null | grep -E 'upstream lumira_admin|lumira-admin|location /admin|proxy_pass http://lumira_admin' | head -n 12 || true)
-            printf '%s\n' "$HCFG_LINES" | while IFS= read -r line; do
-              [ -n "$line" ] && echo "::notice title=host-nginx-cfg::$(printf '%s' "$line" | tr -s ' ' | cut -c1-400)"
-            done || true
-          fi
 
           echo "==> 部署完成：https://<域名>/admin/（lumira-admin 容器已 healthy）"
           REMOTE_SCRIPT
