@@ -209,6 +209,7 @@ jobs:
           if [ "$RELOADED" -eq 0 ]; then
             echo "::warning title=Nginx reload::未找到可重载的 nginx（容器或宿主机），若 /admin 502 请手动 nginx -s reload"
           fi
+          echo "::notice title=reload-summary::reloaded=$RELOADED containers=[$NGINX_NAMES] host_nginx=[$HOST_NGINX]"
 
           # 轻量诊断注解：便于在 GitHub Actions 注解中直接定位 502（不输出任何密钥内容）
           echo "==> [诊断] lumira-admin 网络与上游连通性"
@@ -217,7 +218,7 @@ jobs:
           printf '%s\n' "$PS_OUT" | while IFS= read -r line; do
             [ -n "$line" ] && echo "::notice title=port-container::$(printf '%s' "$line" | cut -c1-400)"
           done || true
-          NODE_TEST=$(sudo $COMPOSE_CMD -f docker-compose.prod.yml --env-file .env exec -T lumira-backend node -e "const http=require('http');const q=http.get('http://lumira-admin:8888/admin/login',r=>{console.log('admin-from-backend status='+r.statusCode);r.resume();});q.on('error',e=>console.log('admin-from-backend ERR '+e.message));q.setTimeout(8000,()=>{console.log('admin-from-backend TIMEOUT');q.destroy();});" 2>&1 || true)
+          NODE_TEST=$(sudo $COMPOSE_CMD -f docker-compose.prod.yml --env-file .env exec -T lumira-backend node -e "const http=require('http');const q=http.get('http://lumira-admin:8888/admin/login',r=>{console.log('admin-from-backend status='+r.statusCode);r.resume();});q.on('error',e=>console.log('admin-from-backend ERR '+e.message));q.setTimeout(8000,()=>{console.log('admin-from-backend TIMEOUT');q.destroy();});" < /dev/null 2>&1 || true)
           echo "::notice title=admin-net-test::$(printf '%s' "$NODE_TEST" | tr '\r\n' '  ' | cut -c1-1000)"
           for c in $NGINX_NAMES; do
             if sudo docker exec "$c" nginx -t >/dev/null 2>&1; then
