@@ -268,10 +268,16 @@ jobs:
               REDIR_FILES=""
               for p in "$HOST_CONF" "$HOST_CONFD"; do
                 if [ -n "$p" ] && [ -e "$p" ]; then
-                  for f in $p; do
+                  # HOST_CONF 为单文件挂载，HOST_CONFD 为目录挂载：目录需展开为其中的 *.conf
+                  if [ -d "$p" ]; then
+                    p_files=$(sudo find "$p" -maxdepth 2 -type f -name '*.conf' 2>/dev/null | sort || true)
+                  else
+                    p_files="$p"
+                  fi
+                  for f in $p_files; do
                     [ -f "$f" ] || continue
                     case "$f" in *.bak*) continue ;; esac
-                    if grep -qE '^[[:space:]]*location[[:space:]]*(=|\^~)?[[:space:]]*/admin(/|[[:space:]]|\{|$)|^[[:space:]]*return[[:space:]]+301[[:space:]]+[^;]*/admin/' "$f"; then
+                    if sudo grep -qE '^[[:space:]]*location[[:space:]]*(=|\^~)?[[:space:]]*/admin(/|[[:space:]]|\{|$)|^[[:space:]]*return[[:space:]]+301[[:space:]]+[^;]*/admin/' "$f"; then
                       REDIR_FILES="$REDIR_FILES $f"
                     fi
                   done
@@ -281,7 +287,7 @@ jobs:
                 FIX_OK=1
                 for f in $REDIR_FILES; do
                   WIDEN=1
-                  if grep -qE '^[[:space:]]*location[[:space:]]+(\^~[[:space:]]+)?/admin([[:space:]]|\{|$)' "$f"; then
+                  if sudo grep -qE '^[[:space:]]*location[[:space:]]+(\^~[[:space:]]+)?/admin([[:space:]]|\{|$)' "$f"; then
                     WIDEN=0
                   fi
                   if ! { sudo cp -a "$f" "$f.bak-$BAK_SUFFIX" && sudo awk -v widen="$WIDEN" '
