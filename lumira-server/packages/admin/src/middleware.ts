@@ -16,8 +16,15 @@ export function middleware(request: NextRequest) {
   const isLoginPage = request.nextUrl.pathname.startsWith('/login');
   const isRoot = request.nextUrl.pathname === '/';
 
-  // 根路径让 layout 中的 redirect 处理
-  if (isRoot) return NextResponse.next();
+  // 根路径直接在此跳转：app/page.tsx 的 redirect() 会在构建期静态预渲染成
+  // 不带 basePath 的 NEXT_REDIRECT（/dashboard），自托管 /admin 下会返回无 Location
+  // 头的 307 错误页导致访问卡住。nextUrl.clone() + NextResponse.redirect 会自动补 basePath。
+  if (isRoot) {
+    const url = request.nextUrl.clone();
+    url.pathname = token ? '/dashboard' : '/login';
+    url.search = '';
+    return NextResponse.redirect(url);
+  }
 
   if (!token && !isLoginPage) {
     const url = request.nextUrl.clone();
