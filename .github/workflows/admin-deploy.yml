@@ -224,9 +224,13 @@ jobs:
             if sudo docker exec "$c" nginx -t >/dev/null 2>&1; then
               NET_NAMES=$(sudo docker inspect --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$c" 2>/dev/null || echo unknown)
               echo "::notice title=nginx-container::$c nets=[$NET_NAMES]"
-              CFG_LINES=$(sudo docker exec "$c" nginx -T 2>/dev/null | grep -E 'upstream lumira_admin|lumira-admin|location /admin|proxy_pass http://lumira_admin' | head -n 12 || true)
+              CFG_LINES=$(sudo docker exec "$c" nginx -T 2>/dev/null | grep -n -A 24 -E 'location /admin/?[[:space:]]*\{|location /admin/api|upstream ' | head -n 90 || true)
               printf '%s\n' "$CFG_LINES" | while IFS= read -r line; do
                 [ -n "$line" ] && echo "::notice title=nginx-cfg $c::$(printf '%s' "$line" | tr -s ' ' | cut -c1-400)"
+              done || true
+              ERR_LINES=$(sudo docker logs --tail=80 "$c" 2>&1 | grep -iE 'admin|upstream|connect\(\)' | tail -n 12 || true)
+              printf '%s\n' "$ERR_LINES" | while IFS= read -r line; do
+                [ -n "$line" ] && echo "::notice title=nginx-log $c::$(printf '%s' "$line" | tr '\r\n' '  ' | cut -c1-400)"
               done || true
             fi
           done
