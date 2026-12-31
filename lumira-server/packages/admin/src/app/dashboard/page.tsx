@@ -46,7 +46,11 @@ export default async function DashboardPage() {
     if (e instanceof UnauthenticatedError) {
       redirect('/login');
     }
-    return <div className="text-destructive">加载统计数据失败：{(e as Error).message}</div>;
+    return (
+      <div className="ui-card p-6 text-sm text-destructive">
+        {t('dash.loadError', { msg: (e as Error).message })}
+      </div>
+    );
   }
 
   const toEntries = (obj: Record<string, number>) =>

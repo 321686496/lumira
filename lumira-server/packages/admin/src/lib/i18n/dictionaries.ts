@@ -201,6 +201,7 @@ export const zhCN = {
   'dash.qaNotifications': '发布通知',
   'dash.qaRedeem': '兑换码批次',
   'dash.qaDevices': '设备统计',
+  'dash.loadError': '加载统计数据失败：{msg}',
 } as const;
 
 export type MessageKey = keyof typeof zhCN;
@@ -391,6 +392,7 @@ export const enUS: Record<MessageKey, string> = {
   'dash.qaNotifications': 'Publish Notice',
   'dash.qaRedeem': 'Redeem Batches',
   'dash.qaDevices': 'Devices',
+  'dash.loadError': 'Failed to load statistics: {msg}',
 };
 
 export const dictionaries: Record<Locale, Record<MessageKey, string>> = {
