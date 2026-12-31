@@ -1,7 +1,8 @@
 import type { Config } from 'tailwindcss';
 
 const config: Config = {
-  darkMode: ['class'],
+  // 暗色模式由 <html data-mode="dark"> 驱动（与主题 Provider 一致），同时兼容 class 写法
+  darkMode: ['class', '[data-mode="dark"]'],
   content: [
     './src/**/*.{ts,tsx}',
   ],
